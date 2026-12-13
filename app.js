@@ -176,7 +176,9 @@ function normalizeRecordKeys(rawObj, schemaMap = {}, hintTitle = "") {
     art_statuskawin: "ART_StatusKawin",
     status_kawin: "ART_StatusKawin",
     f12_rokokvape: "F12_RokokVape",
-    h1_hipertensi: "H1_Hipertensi"
+    h1_hipertensi: "H1_Hipertensi",
+    phbs_1: "PHBS_1", phbs_2: "PHBS_2", phbs_3: "PHBS_3", phbs_4: "PHBS_4", phbs_5: "PHBS_5",
+    phbs_6: "PHBS_6", phbs_7: "PHBS_7", phbs_8: "PHBS_8", phbs_9: "PHBS_9", phbs_10: "PHBS_10"
   };
 
   const normalized = {};
@@ -778,6 +780,96 @@ function renderTab2Indikator(rutas, inds) {
       </tr>
     `;
   });
+
+
+  // Tabel 10 Indikator PHBS Tatanan Rumah Tangga (PHBS_1 s.d. PHBS_10)
+  let tbPhbs = document.querySelector("#tblIndikatorPhbs tbody");
+  if (!tbPhbs) {
+    const tab2 = document.getElementById("tab-indikator");
+    if (tab2) {
+      const cardDiv = document.createElement("div");
+      cardDiv.className = "card mt-20";
+      cardDiv.id = "cardIndikatorPhbs";
+      cardDiv.innerHTML = `
+        <div class="card-header">
+          <h3>B. Rekapitulasi 10 Indikator PHBS Tatanan Rumah Tangga (PHBS 1 – PHBS 10)</h3>
+          <span class="card-hint">Untuk PHBS 1–3, sasaran valid (N) otomatis mengecualikan responden N/A</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="tblIndikatorPhbs">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Kode</th>
+                <th>10 Indikator PHBS Rumah Tangga</th>
+                <th class="num">Sasaran Valid (N)</th>
+                <th class="num">Memenuhi / Ya (n)</th>
+                <th class="num">Tidak Memenuhi</th>
+                <th class="num">N/A (Tidak Berlaku)</th>
+                <th class="num">Persentase (%)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      `;
+      const firstCard = tab2.querySelector(".card");
+      if (firstCard && firstCard.nextSibling) {
+        tab2.insertBefore(cardDiv, firstCard.nextSibling);
+      } else {
+        tab2.appendChild(cardDiv);
+      }
+      tbPhbs = cardDiv.querySelector("tbody");
+    }
+  }
+
+  if (tbPhbs) {
+    tbPhbs.innerHTML = "";
+    const phbsDefs = [
+      { code: "PHBS_1", q: "Q26", label: "Persalinan ditolong oleh tenaga kesehatan (di faskes / nakes terlatih)", hasNA: true },
+      { code: "PHBS_2", q: "Q27", label: "Pemberian ASI Eksklusif (Bayi 0–6 bulan hanya diberi ASI)", hasNA: true },
+      { code: "PHBS_3", q: "Q28", label: "Menimbang balita setiap bulan secara rutin di Posyandu / Faskes", hasNA: true },
+      { code: "PHBS_4", q: "Q29", label: "Menggunakan air bersih untuk kebutuhan minum, memasak, mandi, mencuci", hasNA: false },
+      { code: "PHBS_5", q: "Q30", label: "Mencuci tangan dengan air mengalir dan sabun", hasNA: false },
+      { code: "PHBS_6", q: "Q31", label: "Menggunakan jamban sehat (leher angsa dengan tangki septik)", hasNA: false },
+      { code: "PHBS_7", q: "Q32", label: "Memberantas jentik nyamuk di rumah secara rutin seminggu sekali (3M Plus)", hasNA: false },
+      { code: "PHBS_8", q: "Q33", label: "Makan buah dan sayur setiap hari (minimal 3 porsi)", hasNA: false },
+      { code: "PHBS_9", q: "Q34", label: "Melakukan aktivitas fisik / olahraga setiap hari (minimal 30 menit)", hasNA: false },
+      { code: "PHBS_10", q: "Q35", label: "Tidak merokok di dalam rumah (tidak ada anggota/tamu merokok di dalam)", hasNA: false }
+    ];
+
+    phbsDefs.forEach((p, idx) => {
+      let yaCount = 0;
+      let tidakCount = 0;
+      let naCount = 0;
+
+      rutas.forEach(r => {
+        const rawVal = cleanText(r[p.code] !== undefined ? r[p.code] : r[p.q]);
+        if (!rawVal) return;
+        if (rawVal.startsWith("1=") || /^ya$/i.test(rawVal)) {
+          yaCount++;
+        } else if (rawVal.startsWith("2=") || /^tidak$/i.test(rawVal)) {
+          tidakCount++;
+        } else if (rawVal.startsWith("3=") || /n\/a|tidak ada|not applicable/i.test(rawVal)) {
+          naCount++;
+        }
+      });
+
+      const validN = yaCount + tidakCount;
+      tbPhbs.innerHTML += `
+        <tr>
+          <td>${idx + 1}</td>
+          <td><code>${p.code}</code></td>
+          <td><strong>${p.label}</strong></td>
+          <td class="num">${fmtNum(validN)}</td>
+          <td class="num">${fmtNum(yaCount)}</td>
+          <td class="num">${fmtNum(tidakCount)}</td>
+          <td class="num">${p.hasNA ? fmtNum(naCount) : "-"}</td>
+          <td class="num"><strong>${fmtPct(yaCount, validN)}</strong></td>
+        </tr>
+      `;
+    });
+  }
 
   // Tabel Siklus Hidup
   const tbS = document.querySelector("#tblIndikatorSiklus tbody");
