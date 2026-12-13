@@ -377,7 +377,8 @@ async function handleFilesUpload(fileList) {
         return;
       }
       existingRutaSigs.add(sig);
-      const geo = resolveWilayah(raw.Desa_Kel, raw.ID_Ruta, state.wilayahMaster, overridePkm);
+      const geo = resolveWilayah(raw.Desa_Kel, raw.ID_Ruta, state.wilayahMaster, overridePkm, raw.Dusun_Ling);
+      raw._AutoCorrectedDesaFrom = geo.autoCorrectedFrom || "";
       raw._Puskesmas = geo.puskesmas;
       raw._DesaBaku = geo.desaBaku;
       raw._DusunBaku = standardizeDusun(raw.Dusun_Ling);
@@ -447,7 +448,8 @@ function relinkAndRefreshAll() {
   const kaderPkmCounts = new Map();
 
   state.rutaRecords.forEach(r => {
-    const geo = resolveWilayah(r.Desa_Kel, r.ID_Ruta, state.wilayahMaster, r._OverridePkm || "AUTO");
+    const geo = resolveWilayah(r.Desa_Kel, r.ID_Ruta, state.wilayahMaster, r._OverridePkm || "AUTO", r.Dusun_Ling);
+    r._AutoCorrectedDesaFrom = geo.autoCorrectedFrom || "";
     r._Puskesmas = geo.puskesmas;
     r._DesaBaku = geo.desaBaku;
     r._DusunBaku = standardizeDusun(r.Dusun_Ling);
