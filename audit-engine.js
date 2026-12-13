@@ -1,22 +1,36 @@
 // Mesin Penyeragaman & Audit Kualitas Data SADAR Pro Kabupaten Majene
 
 // Referensi Verifikasi Dusun/Lingkungan -> Desa/Kelurahan Baku (Hanya untuk Audit Anomali, TIDAK memindahkan wilayah otomatis)
-// Data tetap tercatat sesuai input asli petugas sampai mereka memperbaikinya di aplikasi SADAR lapangan
+// Puskesmas & Kecamatan diambil dinamis dari Master Wilayah agar selalu sinkron dengan Excel/Tabel Master
 const DUSUN_WILAYAH_REF = {
   // Lingkungan di Kelurahan Totoli (PKM Totoli)
-  "TOTOLI": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "MANGGE": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "PASSARANG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "TALUMUNG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "GAROGO": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "GAROGO SELATAN": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "GAROGO UTARA": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "KANAPPE": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "KANAPE": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "DETENG-DETENG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "DETENG DETENG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "DETENGDETENG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" }
+  "TOTOLI": { desa: "Totoli" },
+  "MANGGE": { desa: "Totoli" },
+  "PASSARANG": { desa: "Totoli" },
+  "TALUMUNG": { desa: "Totoli" },
+  "GAROGO": { desa: "Totoli" },
+  "GAROGO SELATAN": { desa: "Totoli" },
+  "GAROGO UTARA": { desa: "Totoli" },
+  "DETENG-DETENG": { desa: "Totoli" },
+  "DETENG DETENG": { desa: "Totoli" },
+  "DETENGDETENG": { desa: "Totoli" },
+
+  // Dusun di Desa Palipi Soreang (PKM Totoli)
+  "KANAPPE": { desa: "Palipi Soreang" },
+  "KANAPE": { desa: "Palipi Soreang" }
 };
+
+function lookupDusunRefDetail(dusunBaku, wilayahMaster) {
+  const ref = DUSUN_WILAYAH_REF[dusunBaku];
+  if (!ref) return null;
+  const targetNorm = normalizeKey(ref.desa);
+  const found = (wilayahMaster || []).find(w => normalizeKey(w.desa) === targetNorm);
+  return {
+    desa: found ? found.desa : ref.desa,
+    puskesmas: found ? found.puskesmas : (ref.puskesmas || "Belum Terpetakan"),
+    kecamatan: found ? found.kecamatan : (ref.kecamatan || "")
+  };
+}
 
 function cleanText(val) {
   if (val === null || val === undefined) return "";
@@ -59,7 +73,7 @@ function resolveWilayah(desaRaw, idRutaRaw, wilayahMaster, overridePkm, dusunRaw
   const kode6 = idRuta.slice(0, 6);
 
   // Catat potensi ketidaksesuaian Dusun vs Desa/Kel tanpa mengubah wilayah asli petugas
-  const dusunRef = DUSUN_WILAYAH_REF[dusunBaku];
+  const dusunRef = lookupDusunRefDetail(dusunBaku, wilayahMaster);
   const mismatchInfo = (dusunRef && normD && normalizeKey(dusunRef.desa) !== normD)
     ? `Dusun/Lingk '${dusunBaku}' berada di ${dusunRef.desa} (${dusunRef.puskesmas}), namun tertulis '${cleanDesa}'`
     : "";
@@ -106,7 +120,8 @@ function resolveWilayah(desaRaw, idRutaRaw, wilayahMaster, overridePkm, dusunRaw
   };
 }
 
-function runDataAudit(rutaList, indList) {
+function runDataAudit(rutaList, indList, wilayahMasterRef) {
+  const activeMaster = wilayahMasterRef || (typeof DEFAULT_WILAYAH_MASTER !== 'undefined' ? DEFAULT_WILAYAH_MASTER : []);
   const logs = [];
   const rutaById = new Map();
   const rutaCountById = new Map();
@@ -130,7 +145,7 @@ function runDataAudit(rutaList, indList) {
 
     // 1.0 Log Ketidaksesuaian Desa/Kelurahan vs Dusun/Lingkungan (Tanpa Auto-Koreksi)
     const dusunBaku = r._DusunBaku || standardizeDusun(r.Dusun_Ling);
-    const dusunRef = DUSUN_WILAYAH_REF[dusunBaku];
+    const dusunRef = lookupDusunRefDetail(dusunBaku, activeMaster);
     const normDesaInput = normalizeKey(r.Desa_Kel);
     if (dusunRef && normDesaInput && normalizeKey(dusunRef.desa) !== normDesaInput) {
       logs.push({
