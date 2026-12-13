@@ -3,17 +3,19 @@
 // Kamus Koreksi Otomatis: Nama Dusun/Lingkungan (yang sudah dinormalisasi) -> Desa/Kelurahan & Puskesmas Baku
 // Digunakan apabila petugas salah memilih Kelurahan/Desa (misal memilih "Banggae" karena mengira nama Kecamatan)
 const DUSUN_TO_DESA_CORRECTIONS = {
-  // Lingkungan di Kelurahan Totoli (PKM Totoli) yang sering salah input ke Kel. Banggae
+  // Lingkungan resmi di Kelurahan Totoli (PKM Totoli) yang sering salah input ke Kel. Banggae
   "TOTOLI": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "TOTOLI BARAT": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "TOTOLI TIMUR": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "TOTOLI UTARA": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "TOTOLI SELATAN": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "TOTOLI TENGAH": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
   "MANGGE": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
   "PASSARANG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
   "TALUMUNG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
-  "GAROGO": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" }
+  "GAROGO": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "GAROGO SELATAN": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "GAROGO UTARA": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "KANAPPE": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "KANAPE": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "DETENG-DETENG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "DETENG DETENG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "DETENGDETENG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" }
 };
 
 function cleanText(val) {
@@ -260,32 +262,41 @@ function runDataAudit(rutaList, indList) {
       });
     }
 
-    // 2c. Salah Modul Sasaran (Usia vs Modul)
+    // 2c. Salah Modul Sasaran (Usia vs Modul — menyesuaikan SOP hanya balita bungsu yang mengisi Modul 3)
     if (!isNaN(usia)) {
       if (usia <= 5 && !modul.startsWith("3=")) {
-        logs.push({
-          prioritas: "Tinggi",
-          kategori: "Salah Modul Sasaran (Balita / Usia)",
-          puskesmas: pkm,
-          tabel: "Individu",
-          idResponden: idResp,
-          idRuta: idR,
-          nama: nama,
-          kader: kader,
-          keterangan: `Anak usia ${usia} thn tercatat di '${modul || "Kosong"}' (seharusnya Modul 3=Anak Balita 0-5 Tahun Modul E).`
+        const familyMembers = indByRuta.get(idR) || [];
+        const hasYoungerOrModul3Sibling = familyMembers.some(m => {
+          if (m === ind) return false;
+          const mUsia = parseFloat(m.ART_Usia);
+          const mModul = cleanText(m.Modul_Kategori);
+          return (!isNaN(mUsia) && mUsia <= 5 && (mModul.startsWith("3=") || mUsia < usia));
         });
-      } else if (usia === 0 && modul.startsWith("2=")) {
-        logs.push({
-          prioritas: "Tinggi",
-          kategori: "Salah Modul Sasaran (Balita / Usia)",
-          puskesmas: pkm,
-          tabel: "Individu",
-          idResponden: idResp,
-          idRuta: idR,
-          nama: nama,
-          kader: kader,
-          keterangan: `Bayi usia 0 thn tercatat pada Modul C-D (WUS/Bumil). Pindahkan ke Modul E (Balita).`
-        });
+
+        // Validasi SOP: Jika anak usia <= 5 thn tercatat sebagai ART Umum (1=...) DAN di KK yang sama
+        // sudah ada balita yang lebih bungsu atau sudah ada balita yang mengisi Modul 3, maka SAH (bukan anomali).
+        const isValidOlderToddlerAsArtUmum = modul.startsWith("1=") && hasYoungerOrModul3Sibling;
+
+        if (!isValidOlderToddlerAsArtUmum) {
+          let ketBalita = `Anak usia ${usia} thn tercatat di '${modul || "Kosong"}' (seharusnya Modul 3=Anak Balita 0-5 Tahun Modul E).`;
+          if (modul.startsWith("1=") && !hasYoungerOrModul3Sibling) {
+            ketBalita = `Anak usia ${usia} thn adalah satu-satunya/bungsu balita di KK ini namun tercatat di '${modul}' (seharusnya mengisi Modul 3=Anak Balita 0-5 Tahun Modul E).`;
+          } else if (modul.startsWith("2=") || modul.startsWith("4=") || modul.startsWith("5=")) {
+            ketBalita = `Anak usia ${usia} thn salah masuk ke modul dewasa/remaja/lansia ('${modul}'). Pindahkan ke Modul 3 (Balita) atau Modul 1 (ART Umum) jika bukan balita bungsu.`;
+          }
+
+          logs.push({
+            prioritas: "Tinggi",
+            kategori: "Salah Modul Sasaran (Balita / Usia)",
+            puskesmas: pkm,
+            tabel: "Individu",
+            idResponden: idResp,
+            idRuta: idR,
+            nama: nama,
+            kader: kader,
+            keterangan: ketBalita
+          });
+        }
       } else if (usia >= 60 && !modul.startsWith("5=")) {
         logs.push({
           prioritas: "Sedang",
