@@ -1,5 +1,21 @@
 // Mesin Penyeragaman & Audit Kualitas Data SADAR Pro Kabupaten Majene
 
+// Kamus Koreksi Otomatis: Nama Dusun/Lingkungan (yang sudah dinormalisasi) -> Desa/Kelurahan & Puskesmas Baku
+// Digunakan apabila petugas salah memilih Kelurahan/Desa (misal memilih "Banggae" karena mengira nama Kecamatan)
+const DUSUN_TO_DESA_CORRECTIONS = {
+  // Lingkungan di Kelurahan Totoli (PKM Totoli) yang sering salah input ke Kel. Banggae
+  "TOTOLI": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "TOTOLI BARAT": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "TOTOLI TIMUR": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "TOTOLI UTARA": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "TOTOLI SELATAN": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "TOTOLI TENGAH": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "MANGGE": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "PASSARANG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "TALUMUNG": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" },
+  "GAROGO": { desa: "Totoli", puskesmas: "PKM Totoli", kecamatan: "Banggae" }
+};
+
 function cleanText(val) {
   if (val === null || val === undefined) return "";
   return String(val).trim();
@@ -33,17 +49,30 @@ function standardizePetugas(raw) {
   return s.replace(/[.,]+$/, "").trim();
 }
 
-function resolveWilayah(desaRaw, idRutaRaw, wilayahMaster, overridePkm) {
+function resolveWilayah(desaRaw, idRutaRaw, wilayahMaster, overridePkm, dusunRaw = "") {
   const cleanDesa = cleanText(desaRaw);
   const normD = normalizeKey(cleanDesa);
+  const dusunBaku = standardizeDusun(dusunRaw);
   const idRuta = cleanText(idRutaRaw).replace(/[^0-9]/g, "");
   const kode6 = idRuta.slice(0, 6);
+
+  // Cek apakah Dusun/Lingkungan termasuk daftar koreksi otomatis Desa/Kelurahan
+  const dusunFix = DUSUN_TO_DESA_CORRECTIONS[dusunBaku];
+  if (dusunFix && normD && normalizeKey(dusunFix.desa) !== normD) {
+    return {
+      puskesmas: (overridePkm && overridePkm !== "AUTO") ? overridePkm : dusunFix.puskesmas,
+      kecamatan: dusunFix.kecamatan,
+      desaBaku: dusunFix.desa,
+      autoCorrectedFrom: cleanDesa
+    };
+  }
 
   if (overridePkm && overridePkm !== "AUTO") {
     return {
       puskesmas: overridePkm,
       kecamatan: "",
-      desaBaku: cleanDesa || "(Tidak Terpetakan)"
+      desaBaku: cleanDesa || "(Tidak Terpetakan)",
+      autoCorrectedFrom: ""
     };
   }
 
@@ -51,12 +80,12 @@ function resolveWilayah(desaRaw, idRutaRaw, wilayahMaster, overridePkm) {
   if (normD) {
     for (const item of wilayahMaster) {
       if (normalizeKey(item.desa) === normD) {
-        return { puskesmas: item.puskesmas, kecamatan: item.kecamatan, desaBaku: item.desa };
+        return { puskesmas: item.puskesmas, kecamatan: item.kecamatan, desaBaku: item.desa, autoCorrectedFrom: "" };
       }
       if (item.alias) {
         const aliases = item.alias.split(",").map(a => normalizeKey(a));
         if (aliases.includes(normD)) {
-          return { puskesmas: item.puskesmas, kecamatan: item.kecamatan, desaBaku: item.desa };
+          return { puskesmas: item.puskesmas, kecamatan: item.kecamatan, desaBaku: item.desa, autoCorrectedFrom: "" };
         }
       }
     }
@@ -67,14 +96,16 @@ function resolveWilayah(desaRaw, idRutaRaw, wilayahMaster, overridePkm) {
     return {
       puskesmas: KEC_TO_DEFAULT_PKM[kode6],
       kecamatan: "",
-      desaBaku: cleanDesa || "(Belum Terpetakan)"
+      desaBaku: cleanDesa || "(Belum Terpetakan)",
+      autoCorrectedFrom: ""
     };
   }
 
   return {
     puskesmas: "Belum Terpetakan",
     kecamatan: "",
-    desaBaku: cleanDesa || "(Belum Terpetakan)"
+    desaBaku: cleanDesa || "(Belum Terpetakan)",
+    autoCorrectedFrom: ""
   };
 }
 
@@ -93,13 +124,27 @@ function runDataAudit(rutaList, indList) {
   });
 
   // 1. Audit Tabel RUTA
-  const seenDupRuta = new Set();
   rutaList.forEach(r => {
     const idR = cleanText(r.ID_Ruta);
     const idResp = cleanText(r.ID_Responden);
     const kkNama = cleanText(r.KK_Nama);
     const pkm = r._Puskesmas || "Belum Terpetakan";
     const kader = standardizePetugas(r.P_Pendata);
+
+    // 1.0 Log Auto-Koreksi Desa/Kelurahan berdasarkan Nama Dusun/Lingkungan
+    if (r._AutoCorrectedDesaFrom) {
+      logs.push({
+        prioritas: "Sedang",
+        kategori: "Auto-Koreksi Desa/Kel dari Dusun",
+        puskesmas: pkm,
+        tabel: "RUTA",
+        idResponden: idResp,
+        idRuta: idR,
+        nama: kkNama,
+        kader: kader,
+        keterangan: `Desa/Kel tertulis '${r._AutoCorrectedDesaFrom}', namun Dusun/Lingk '${r._DusunBaku}' berada di ${r._DesaBaku} (${pkm}). Otomatis dipindahkan ke ${r._DesaBaku}; minta petugas memperbaiki entri asli di HP.`
+      });
+    }
 
     // 1a. Duplikasi ID RUTA / Multi-KK 1 Nomor
     if (idR && (rutaCountById.get(idR) || 0) > 1) {
@@ -178,11 +223,11 @@ function runDataAudit(rutaList, indList) {
     const usiaKawin = parseFloat(ind.ART_UsiaKawin1);
     const kader = standardizePetugas(ind.P_Pendata);
 
-    // Tentukan Puskesmas dari RUTA induk jika ada, jika tidak dari 6 digit ID_Ruta
+    // Gunakan Puskesmas yang sudah terpetakan pada record Individu / RUTA induk
     const parentRutas = rutaById.get(idR);
-    const pkm = parentRutas && parentRutas.length > 0
+    const pkm = (parentRutas && parentRutas.length > 0)
       ? parentRutas[0]._Puskesmas
-      : (KEC_TO_DEFAULT_PKM[idR.replace(/[^0-9]/g, "").slice(0, 6)] || "Belum Terpetakan");
+      : (ind._Puskesmas || KEC_TO_DEFAULT_PKM[idR.replace(/[^0-9]/g, "").slice(0, 6)] || "Belum Terpetakan");
 
     // 2a. Individu Orphan (Tidak terhubung form RUTA)
     if (!parentRutas || parentRutas.length === 0) {
