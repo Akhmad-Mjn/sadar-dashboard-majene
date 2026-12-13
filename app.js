@@ -73,57 +73,153 @@ async function loadStateFromDB() {
 // ============================================================================
 // 2. FILE PARSER (.sadar JSON/CSV & .csv RUTA/Individu)
 // ============================================================================
+// ============================================================================
+// 2. FILE PARSER (.sadar JSON/CSV & .csv RUTA/Individu) — VERSI PERBAIKAN
+// ============================================================================
+function normalizeRecordKeys(rawObj) {
+  if (!rawObj || typeof rawObj !== "object") return rawObj;
+  const keyMap = {
+    id_responden: "ID_Responden",
+    id_ruta: "ID_Ruta",
+    no_kk: "ID_Ruta",
+    kk_nama: "KK_Nama",
+    nama_kk: "KK_Nama",
+    desa_kel: "Desa_Kel",
+    desa: "Desa_Kel",
+    kelurahan: "Desa_Kel",
+    dusun_ling: "Dusun_Ling",
+    dusun: "Dusun_Ling",
+    p_pendata: "P_Pendata",
+    petugas: "P_Pendata",
+    kader: "P_Pendata",
+    jml_art: "Jml_ART",
+    jumlah_art: "Jml_ART",
+    modul_kategori: "Modul_Kategori",
+    kategori_modul: "Modul_Kategori",
+    art_nama: "ART_Nama",
+    nama_art: "ART_Nama",
+    nama: "ART_Nama",
+    art_usia: "ART_Usia",
+    usia: "ART_Usia",
+    umur: "ART_Usia",
+    art_jkn: "ART_JKN",
+    jkn: "ART_JKN",
+    art_statuskawin: "ART_StatusKawin",
+    status_kawin: "ART_StatusKawin",
+    f12_rokokvape: "F12_RokokVape",
+    h1_hipertensi: "H1_Hipertensi"
+  };
+
+  const normalized = { ...rawObj };
+  for (const [k, v] of Object.entries(rawObj)) {
+    const lower = k.toLowerCase().trim();
+    if (keyMap[lower] && normalized[keyMap[lower]] === undefined) {
+      normalized[keyMap[lower]] = v;
+    }
+    // Standarisasi kode pertanyaan B1..B12, C1..H10 jika huruf kecil (misal b5 -> B5)
+    if (/^[b-h]\d+$/i.test(lower)) {
+      const upperCode = lower.toUpperCase();
+      if (normalized[upperCode] === undefined) normalized[upperCode] = v;
+    }
+  }
+  return normalized;
+}
+
 function detectTableType(rowObj) {
   if (!rowObj || typeof rowObj !== "object") return "UNKNOWN";
-  const keys = Object.keys(rowObj);
-  if (keys.includes("KK_Nama") || keys.includes("PHBS_1") || keys.includes("Desa_Kel")) return "RUTA";
-  if (keys.includes("Modul_Kategori") || keys.includes("ART_Nama") || keys.includes("ART_Usia")) return "INDIVIDU";
+  const keysLower = Object.keys(rowObj).map(k => k.toLowerCase());
+
+  const isIndividu = keysLower.some(k =>
+    ["modul_kategori", "kategori_modul", "art_nama", "nama_art", "art_usia", "art_jkn", "e3", "c3"].includes(k)
+  );
+  if (isIndividu) return "INDIVIDU";
+
+  const isRuta = keysLower.some(k =>
+    ["kk_nama", "nama_kk", "phbs_1", "desa_kel", "jml_art", "jumlah_art", "b5", "b12"].includes(k)
+  );
+  if (isRuta) return "RUTA";
+
   return "UNKNOWN";
+}
+
+// Telusuri seluruh lapisan JSON (.sadar) secara rekursif untuk menemukan array data
+function extractArraysFromJson(node, parentKey = "", collected = { rRows: [], iRows: [], foundKeys: [] }) {
+  if (!node) return collected;
+
+  // Jika ada string JSON di dalam properti (double-encoded JSON)
+  if (typeof node === "string") {
+    const s = node.trim();
+    if (s.startsWith("{") || s.startsWith("[")) {
+      try {
+        extractArraysFromJson(JSON.parse(s), parentKey, collected);
+      } catch (_) {}
+    }
+    return collected;
+  }
+
+  if (Array.isArray(node)) {
+    if (node.length > 0 && typeof node[0] === "object" && node[0] !== null) {
+      const sample = node[0];
+      const t = detectTableType(sample);
+      const normItems = node.map(normalizeRecordKeys);
+
+      if (t === "RUTA" || (/ruta|keluarga|kk|household/i.test(parentKey) && t !== "INDIVIDU")) {
+        collected.rRows.push(...normItems);
+      } else if (t === "INDIVIDU" || (/ind|anggota|art|member|person/i.test(parentKey) && t !== "RUTA")) {
+        collected.iRows.push(...normItems);
+      } else {
+        // Cek per item jika array berisi campuran RUTA & Individu
+        normItems.forEach(item => {
+          const itemType = detectTableType(item);
+          if (itemType === "RUTA") collected.rRows.push(item);
+          else if (itemType === "INDIVIDU") collected.iRows.push(item);
+        });
+      }
+    }
+    return collected;
+  }
+
+  if (typeof node === "object") {
+    for (const [k, v] of Object.entries(node)) {
+      collected.foundKeys.push(k);
+      extractArraysFromJson(v, k, collected);
+    }
+  }
+  return collected;
 }
 
 function parseSingleFile(file) {
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = (e) => {
-      const content = e.target.result;
+      // Hilangkan BOM (Byte Order Mark) jika file disimpan dari Windows/Android
+      const content = (e.target.result || "").replace(/^\uFEFF/, "");
       const trimmed = content.trim();
 
-      // Cek apakah format JSON (.sadar backup)
+      // 1. Cek apakah format JSON (.sadar / .json)
       if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
         try {
           const parsed = JSON.parse(trimmed);
-          let rRows = [];
-          let iRows = [];
-
-          if (Array.isArray(parsed)) {
-            parsed.forEach(item => {
-              const t = detectTableType(item);
-              if (t === "RUTA") rRows.push(item);
-              else if (t === "INDIVIDU") iRows.push(item);
-            });
-          } else if (typeof parsed === "object" && parsed !== null) {
-            // Struktur umum backup .sadar: { ruta: [...], individu: [...] } atau { dataRuta: [...], dataIndividu: [...] }
-            for (const [k, v] of Object.entries(parsed)) {
-              if (Array.isArray(v) && v.length > 0) {
-                const t = detectTableType(v[0]);
-                if (t === "RUTA" || /ruta/i.test(k)) rRows.push(...v);
-                else if (t === "INDIVIDU" || /ind/i.test(k)) iRows.push(...v);
-              }
-            }
-          }
-          resolve({ fileName: file.name, format: "JSON (.sadar)", rRows, iRows });
+          const { rRows, iRows, foundKeys } = extractArraysFromJson(parsed);
+          resolve({
+            fileName: file.name,
+            format: "JSON (.sadar)",
+            rRows,
+            iRows,
+            debugKeys: [...new Set(foundKeys)].slice(0, 10).join(", ")
+          });
           return;
         } catch (jsonErr) {
-          // Fallback ke CSV jika gagal parse JSON
+          console.warn(`Gagal parse JSON pada ${file.name}, mencoba fallback ke CSV:`, jsonErr);
         }
       }
 
-      // Parse sebagai CSV (termasuk file .sadar yang berisi teks CSV)
+      // 2. Parse sebagai CSV (termasuk file .sadar yang berisi teks CSV)
       Papa.parse(content, {
         header: true,
         skipEmptyLines: true,
         complete: (results) => {
-          const rows = results.data || [];
+          const rows = (results.data || []).map(normalizeRecordKeys);
           const sample = rows[0] || {};
           const t = detectTableType(sample);
           if (t === "RUTA") {
@@ -131,7 +227,13 @@ function parseSingleFile(file) {
           } else if (t === "INDIVIDU") {
             resolve({ fileName: file.name, format: "CSV Individu", rRows: [], iRows: rows });
           } else {
-            resolve({ fileName: file.name, format: "Tidak Dikenali", rRows: [], iRows: [] });
+            resolve({
+              fileName: file.name,
+              format: "Tidak Dikenali",
+              rRows: [],
+              iRows: [],
+              debugKeys: Object.keys(sample).slice(0, 8).join(", ")
+            });
           }
         }
       });
@@ -152,7 +254,6 @@ async function handleFilesUpload(fileList) {
   let addedInd = 0;
   let skippedInd = 0;
 
-  // Buat signature set untuk deduplikasi exact-record saat merge multi-file
   const existingRutaSigs = new Set(
     state.rutaRecords.map(r => `${cleanText(r.ID_Responden)}|${cleanText(r.ID_Ruta)}|${normalizeKey(r.KK_Nama)}`)
   );
@@ -163,7 +264,8 @@ async function handleFilesUpload(fileList) {
   for (const f of files) {
     const res = await parseSingleFile(f);
     if (res.rRows.length === 0 && res.iRows.length === 0) {
-      logBox.innerHTML += `<div class="log-item warn">&#9888; <strong>${f.name}</strong>: Struktur kolom tidak dikenali sebagai tabel RUTA maupun Individu.</div>`;
+      const infoKey = res.debugKeys ? ` (Key terdeteksi: <code>${res.debugKeys}</code>)` : "";
+      logBox.innerHTML += `<div class="log-item warn">&#9888; <strong>${f.name}</strong>: Struktur kolom tidak dikenali sebagai tabel RUTA maupun Individu.${infoKey}</div>`;
       continue;
     }
 
@@ -208,7 +310,6 @@ async function handleFilesUpload(fileList) {
   relinkAndRefreshAll();
   await saveStateToDB();
 }
-
 // ============================================================================
 // 3. RE-MAPPING & DASHBOARD COMPUTATION
 // ============================================================================
