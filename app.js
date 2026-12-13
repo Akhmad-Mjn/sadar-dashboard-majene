@@ -73,23 +73,88 @@ async function loadStateFromDB() {
 // ============================================================================
 // 2. FILE PARSER (.sadar JSON/CSV & .csv RUTA/Individu)
 // ============================================================================
-function normalizeRecordKeys(rawObj) {
+// Peta cadangan (fallback) kode pertanyaan Q1..Q35 (RUTA) & Q1..Q102 (Individu)
+// apabila file .sadar JSON tidak menyertakan blok `schema`
+const RUTA_Q_FALLBACK = {
+  Q1: "P_Pendata", Q2: "ID_Ruta", Q3: "Kecamatan", Q4: "Desa_Kel", Q5: "Dusun_Ling",
+  Q6: "KK_Nama", Q7: "Jml_ART", Q8: "B1", Q9: "B2", Q10: "B3", Q11: "B4", Q12: "B5",
+  Q13: "B6", Q14: "B7", Q15: "B8", Q16: "B9", Q17: "B10", Q18: "B11", Q19: "B12",
+  Q20: "B13", Q21: "B14", Q22: "B15", Q23: "B16", Q24: "B17", Q25: "B17_Ket",
+  Q26: "PHBS_1", Q27: "PHBS_2", Q28: "PHBS_3", Q29: "PHBS_4", Q30: "PHBS_5",
+  Q31: "PHBS_6", Q32: "PHBS_7", Q33: "PHBS_8", Q34: "PHBS_9", Q35: "PHBS_10"
+};
+
+const IND_Q_FALLBACK = {
+  Q1: "P_Pendata", Q2: "ID_Ruta", Q3: "ART_Nama", Q4: "ART_Hubungan", Q5: "ART_StatusKawin",
+  Q6: "ART_UsiaKawin1", Q7: "ART_JK", Q8: "ART_Usia", Q9: "ART_Pekerjaan", Q10: "ART_Pendidikan",
+  Q11: "ART_Agama", Q12: "ART_JKN", Q13: "ART_Faskes", Q14: "Modul_Kategori",
+  Q15: "C1", Q16: "C2", Q17: "C3", Q18: "C4", Q19: "C5", Q20: "C6",
+  Q21: "D1", Q22: "D2", Q23: "D3", Q24: "D4", Q25: "D5_L", Q26: "D5_P", Q27: "D6_L", Q28: "D6_P",
+  Q29: "D7", Q30: "D8", Q31: "D9", Q32: "D10", Q33: "D11", Q34: "D12", Q35: "D13", Q36: "D14",
+  Q37: "D15", Q38: "D16", Q39: "D17", Q40: "D18", Q41: "D19", Q42: "D20", Q43: "D21", Q44: "D22",
+  Q45: "E0_UsiaBulan", Q46: "E1", Q47: "E2", Q48: "E4", Q49: "E3", Q50: "E6", Q51: "E6_Alasan",
+  Q52: "E13", Q53: "E5", Q54: "E7", Q55: "E8", Q56: "E9", Q57: "E10", Q58: "E11_Status",
+  Q59: "E11_Ket", Q60: "E12", Q61: "E14", Q62: "E15", Q63: "E16",
+  Q64: "F1_TB", Q65: "F1_BB", Q66: "F2_Makan", Q67: "F3_SayurBuah", Q68: "F4_JunkFood",
+  Q69: "F5_Aktivitas", Q70: "F6_Gejala", Q71: "F7_NyeriHaid", Q72: "F8_Tidur", Q73: "F9_Cemas",
+  Q74: "F10_Minat", Q75: "F11_Curhat", Q76: "F11_Ket", Q77: "F12_RokokVape", Q78: "F13_Napza",
+  Q79: "F14_Medsos", Q80: "F15_InfoKespro", Q81: "F16_SumberKespro",
+  Q82: "G1_HubLansia", Q83: "G3_PekerjaanLansia", Q84: "G4_PendidikanLansia",
+  Q85: "G6_JKNLansia", Q86: "G7_FaskesLansia", Q87: "H1_Hipertensi", Q88: "H2_Diabetes",
+  Q89: "H3_ODGJ", Q90: "H4_KronisLain", Q91: "H4_Sebutkan", Q92: "H4_Status", Q93: "H5_Mandiri",
+  Q94: "H6_Penglihatan", Q95: "H7_Pendengaran", Q96: "H8_Jatuh", Q97: "H9_BuahSayur",
+  Q98: "H10_Batuk", Q99: "H11_Edukasi", Q100: "H12_Rujukan", Q101: "H13_InfoKeluarga",
+  Q102: "H14_SumberInfo"
+};
+
+// Bangun kamus { Q1: "varName", ... } dari blok `schema` pada objek .sadar
+function buildSchemaMap(schemaArr) {
+  const map = {};
+  if (!Array.isArray(schemaArr)) return map;
+  schemaArr.forEach(item => {
+    if (item && typeof item === "object" && item.id && item.varName) {
+      map[String(item.id).trim().toUpperCase()] = String(item.varName).trim();
+    }
+  });
+  return map;
+}
+
+// Deteksi apakah baris menggunakan format kode Q1..Qn dari .sadar mentah
+function inferQFallbackMap(rawObj, hintTitle = "") {
+  const keys = Object.keys(rawObj || {}).map(k => k.toUpperCase());
+  const hasQKeys = keys.includes("Q1") && keys.includes("Q2");
+  if (!hasQKeys) return {};
+
+  const titleLower = String(hintTitle || "").toLowerCase();
+  if (/individu|art|anggota/i.test(titleLower)) return IND_Q_FALLBACK;
+  if (/ruta|rumah tangga|keluarga/i.test(titleLower)) return RUTA_Q_FALLBACK;
+
+  // Deteksi berdasarkan jumlah kolom Q (Individu memiliki > 40 pertanyaan, RUTA <= 40)
+  const maxQ = keys.reduce((mx, k) => {
+    const m = /^Q(\d+)$/.exec(k);
+    return m ? Math.max(mx, parseInt(m[1], 10)) : mx;
+  }, 0);
+  return maxQ > 40 ? IND_Q_FALLBACK : RUTA_Q_FALLBACK;
+}
+
+function normalizeRecordKeys(rawObj, schemaMap = {}, hintTitle = "") {
   if (!rawObj || typeof rawObj !== "object") return rawObj;
+
+  // Gabungkan fallback Q-map dengan schemaMap eksplisit (schemaMap dari file selalu diprioritaskan)
+  const effectiveQMap = { ...inferQFallbackMap(rawObj, hintTitle), ...schemaMap };
+
   const keyMap = {
     id_responden: "ID_Responden",
-    id: "ID_Responden",
     id_ruta: "ID_Ruta",
     no_kk: "ID_Ruta",
-    kk: "ID_Ruta",
     kk_nama: "KK_Nama",
     nama_kk: "KK_Nama",
-    kepala_keluarga: "KK_Nama",
+    kecamatan: "Kecamatan",
     desa_kel: "Desa_Kel",
     desa: "Desa_Kel",
     kelurahan: "Desa_Kel",
     dusun_ling: "Dusun_Ling",
     dusun: "Dusun_Ling",
-    lingkungan: "Dusun_Ling",
     p_pendata: "P_Pendata",
     petugas: "P_Pendata",
     kader: "P_Pendata",
@@ -105,15 +170,30 @@ function normalizeRecordKeys(rawObj) {
     umur: "ART_Usia",
     art_jkn: "ART_JKN",
     jkn: "ART_JKN",
+    art_jk: "ART_JK",
+    jenis_kelamin: "ART_JK",
+    art_hubungan: "ART_Hubungan",
     art_statuskawin: "ART_StatusKawin",
     status_kawin: "ART_StatusKawin",
     f12_rokokvape: "F12_RokokVape",
     h1_hipertensi: "H1_Hipertensi"
   };
 
-  const normalized = { ...rawObj };
+  const normalized = {};
   for (const [k, v] of Object.entries(rawObj)) {
-    const lower = k.toLowerCase().trim();
+    const trimmedKey = k.trim();
+    const upperKey = trimmedKey.toUpperCase();
+
+    // 1. Terjemahkan Q1..Q102 ke varName jika tersedia di schemaMap / fallback
+    if (effectiveQMap[upperKey]) {
+      const targetVar = effectiveQMap[upperKey];
+      normalized[targetVar] = v;
+      continue;
+    }
+
+    // 2. Pertahankan key asli dan petakan alias standar
+    normalized[trimmedKey] = v;
+    const lower = trimmedKey.toLowerCase();
     if (keyMap[lower] && normalized[keyMap[lower]] === undefined) {
       normalized[keyMap[lower]] = v;
     }
@@ -122,23 +202,13 @@ function normalizeRecordKeys(rawObj) {
       const upperCode = lower.toUpperCase();
       if (normalized[upperCode] === undefined) normalized[upperCode] = v;
     }
-    // Standarisasi PHBS_1 sampai PHBS_10
-    const phbsMatch = lower.match(/^phbs_?([1-9]|10)$/);
-    if (phbsMatch) {
-      const stdPhbs = `PHBS_${phbsMatch[1]}`;
-      if (normalized[stdPhbs] === undefined) normalized[stdPhbs] = v;
-    }
   }
   return normalized;
 }
 
-function detectTableType(rowObj, titleHint = "") {
-  const hint = String(titleHint || "").toLowerCase();
-  if (hint.includes("individu") || hint.includes("art")) return "INDIVIDU";
-  if (hint.includes("ruta") || hint.includes("keluarga")) return "RUTA";
-
+function detectTableType(rowObj) {
   if (!rowObj || typeof rowObj !== "object") return "UNKNOWN";
-  const keysLower = Object.keys(rowObj).map(k => k.toLowerCase().trim());
+  const keysLower = Object.keys(rowObj).map(k => k.toLowerCase());
 
   const isIndividu = keysLower.some(k =>
     ["modul_kategori", "kategori_modul", "art_nama", "nama_art", "art_usia", "art_jkn", "e3", "c3"].includes(k)
@@ -146,68 +216,21 @@ function detectTableType(rowObj, titleHint = "") {
   if (isIndividu) return "INDIVIDU";
 
   const isRuta = keysLower.some(k =>
-    ["kk_nama", "nama_kk", "kepala_keluarga", "phbs_1", "phbs1", "desa_kel", "jml_art", "jumlah_art", "b5", "b12"].includes(k)
+    ["kk_nama", "nama_kk", "phbs_1", "desa_kel", "jml_art", "jumlah_art", "b5", "b12"].includes(k)
   );
   if (isRuta) return "RUTA";
 
   return "UNKNOWN";
 }
 
-// Ekstrak daftar nama kolom dari objek schema (.sadar format { schema, data })
-function extractHeadersFromSchema(schemaObj) {
-  if (!schemaObj) return [];
-  if (Array.isArray(schemaObj)) {
-    return schemaObj.map(item => {
-      if (typeof item === "string") return item;
-      if (item && typeof item === "object") return item.name || item.key || item.id || item.field || item.label || "";
-      return "";
-    }).filter(Boolean);
-  }
-  if (typeof schemaObj === "object") {
-    const candidateArr = schemaObj.fields || schemaObj.columns || schemaObj.headers || schemaObj.questions || schemaObj.items;
-    if (Array.isArray(candidateArr)) {
-      return extractHeadersFromSchema(candidateArr);
-    }
-  }
-  return [];
-}
-
-// Konversi struktur { title, schema, data } milik SADAR Pro menjadi array of objects
-function parseSchemaDataPackage(pkgObj) {
-  if (!pkgObj || typeof pkgObj !== "object" || !Array.isArray(pkgObj.data)) return null;
-
-  const titleHint = pkgObj.title || pkgObj.name || "";
-  const headers = extractHeadersFromSchema(pkgObj.schema);
-  const rawRows = pkgObj.data;
-
-  if (rawRows.length === 0) {
-    return { rRows: [], iRows: [], isEmptyPackage: true, titleHint };
-  }
-
-  let objectRows = [];
-  if (Array.isArray(rawRows[0])) {
-    // Jika baris berupa array nilai [val1, val2, ...] -> pasangkan dengan headers dari schema
-    objectRows = rawRows.map(arr => {
-      const obj = {};
-      arr.forEach((val, idx) => {
-        const colName = headers[idx] || `col_${idx}`;
-        obj[colName] = val;
-      });
-      return normalizeRecordKeys(obj);
-    });
-  } else if (typeof rawRows[0] === "object" && rawRows[0] !== null) {
-    objectRows = rawRows.map(normalizeRecordKeys);
-  }
-
-  const t = detectTableType(objectRows[0] || {}, titleHint);
-  if (t === "RUTA") return { rRows: objectRows, iRows: [] };
-  if (t === "INDIVIDU") return { rRows: [], iRows: objectRows };
-
-  return null;
-}
-
-// Telusuri seluruh lapisan JSON (.sadar) secara rekursif untuk menemukan array data
-function extractArraysFromJson(node, parentKey = "", collected = { rRows: [], iRows: [], foundKeys: [], debugSample: "" }) {
+// Telusuri seluruh lapisan JSON (.sadar) secara rekursif untuk menemukan array data beserta schema-nya
+function extractArraysFromJson(
+  node,
+  parentKey = "",
+  collected = { rRows: [], iRows: [], foundKeys: [] },
+  inheritedSchemaMap = {},
+  inheritedTitle = ""
+) {
   if (!node) return collected;
 
   // Jika ada string JSON di dalam properti (double-encoded JSON)
@@ -215,39 +238,27 @@ function extractArraysFromJson(node, parentKey = "", collected = { rRows: [], iR
     const s = node.trim();
     if (s.startsWith("{") || s.startsWith("[")) {
       try {
-        extractArraysFromJson(JSON.parse(s), parentKey, collected);
+        extractArraysFromJson(JSON.parse(s), parentKey, collected, inheritedSchemaMap, inheritedTitle);
       } catch (_) {}
     }
     return collected;
   }
 
-  // Cek khusus format paket SADAR Pro: { id, title, lastModified, schema, data }
-  if (!Array.isArray(node) && typeof node === "object" && Array.isArray(node.data)) {
-    const pkgRes = parseSchemaDataPackage(node);
-    if (pkgRes) {
-      collected.rRows.push(...pkgRes.rRows);
-      collected.iRows.push(...pkgRes.iRows);
-      if (pkgRes.isEmptyPackage) {
-        collected.debugSample = `Paket "${pkgRes.titleHint}" kosong (0 baris data)`;
-      }
-      return collected;
-    }
-  }
-
   if (Array.isArray(node)) {
-    if (node.length > 0 && typeof node[0] === "object" && node[0] !== null && !Array.isArray(node[0])) {
-      const normItems = node.map(normalizeRecordKeys);
+    if (node.length > 0 && typeof node[0] === "object" && node[0] !== null) {
+      // Abaikan array `schema` itu sendiri agar tidak diproses sebagai baris responden
+      if (parentKey.toLowerCase() === "schema") return collected;
+
+      const normItems = node.map(item => normalizeRecordKeys(item, inheritedSchemaMap, inheritedTitle));
       const sample = normItems[0];
-      if (!collected.debugSample) {
-        collected.debugSample = Object.keys(sample).slice(0, 8).join(", ");
-      }
-      const t = detectTableType(sample, parentKey);
+      const t = detectTableType(sample);
 
       if (t === "RUTA" || (/ruta|keluarga|kk|household/i.test(parentKey) && t !== "INDIVIDU")) {
         collected.rRows.push(...normItems);
       } else if (t === "INDIVIDU" || (/ind|anggota|art|member|person/i.test(parentKey) && t !== "RUTA")) {
         collected.iRows.push(...normItems);
       } else {
+        // Cek per item jika array berisi campuran RUTA & Individu
         normItems.forEach(item => {
           const itemType = detectTableType(item);
           if (itemType === "RUTA") collected.rRows.push(item);
@@ -259,9 +270,18 @@ function extractArraysFromJson(node, parentKey = "", collected = { rRows: [], iR
   }
 
   if (typeof node === "object") {
+    // Ekstrak `schema` dan `title` pada level objek saat ini (misal root file .sadar)
+    const localSchemaMap = Array.isArray(node.schema)
+      ? { ...inheritedSchemaMap, ...buildSchemaMap(node.schema) }
+      : inheritedSchemaMap;
+    const localTitle = typeof node.title === "string" && node.title.trim()
+      ? node.title.trim()
+      : inheritedTitle;
+
     for (const [k, v] of Object.entries(node)) {
       collected.foundKeys.push(k);
-      extractArraysFromJson(v, k, collected);
+      if (k.toLowerCase() === "schema") continue;
+      extractArraysFromJson(v, k, collected, localSchemaMap, localTitle);
     }
   }
   return collected;
@@ -271,6 +291,7 @@ function parseSingleFile(file) {
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = (e) => {
+      // Hilangkan BOM (Byte Order Mark) jika file disimpan dari Windows/Android
       const content = (e.target.result || "").replace(/^\uFEFF/, "");
       const trimmed = content.trim();
 
@@ -278,14 +299,13 @@ function parseSingleFile(file) {
       if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
         try {
           const parsed = JSON.parse(trimmed);
-          const { rRows, iRows, foundKeys, debugSample } = extractArraysFromJson(parsed);
-          const info = debugSample || [...new Set(foundKeys)].slice(0, 10).join(", ");
+          const { rRows, iRows, foundKeys } = extractArraysFromJson(parsed);
           resolve({
             fileName: file.name,
             format: "JSON (.sadar)",
             rRows,
             iRows,
-            debugKeys: info
+            debugKeys: [...new Set(foundKeys)].slice(0, 10).join(", ")
           });
           return;
         } catch (jsonErr) {
@@ -298,9 +318,9 @@ function parseSingleFile(file) {
         header: true,
         skipEmptyLines: true,
         complete: (results) => {
-          const rows = (results.data || []).map(normalizeRecordKeys);
+          const rows = (results.data || []).map(row => normalizeRecordKeys(row, {}, file.name));
           const sample = rows[0] || {};
-          const t = detectTableType(sample, file.name);
+          const t = detectTableType(sample);
           if (t === "RUTA") {
             resolve({ fileName: file.name, format: "CSV RUTA", rRows: rows, iRows: [] });
           } else if (t === "INDIVIDU") {
@@ -343,8 +363,8 @@ async function handleFilesUpload(fileList) {
   for (const f of files) {
     const res = await parseSingleFile(f);
     if (res.rRows.length === 0 && res.iRows.length === 0) {
-      const infoKey = res.debugKeys ? ` (Info: <code>${res.debugKeys}</code>)` : "";
-      logBox.innerHTML += `<div class="log-item warn">&#9888; <strong>${f.name}</strong>: Struktur kolom tidak dikenali atau data kosong.${infoKey}</div>`;
+      const infoKey = res.debugKeys ? ` (Key terdeteksi: <code>${res.debugKeys}</code>)` : "";
+      logBox.innerHTML += `<div class="log-item warn">&#9888; <strong>${f.name}</strong>: Struktur kolom tidak dikenali sebagai tabel RUTA maupun Individu.${infoKey}</div>`;
       continue;
     }
 
@@ -569,7 +589,6 @@ function renderDashboard() {
 
   renderTab1TablesAndCharts(rutas, inds, audits, pkmVal);
   renderTab2Indikator(rutas, inds);
-  renderTabPhbs(rutas);
   renderTab3DusunKader(rutas, inds, audits);
   renderTab4Audit(audits);
   renderTab5MasterWilayah();
@@ -801,284 +820,6 @@ function renderTab2Indikator(rutas, inds) {
       </tr>
     `;
   });
-}
-
-// ============================================================================
-// 3B. KALKULASI & RENDER 10 INDIKATOR PHBS TATANAN RUMAH TANGGA (PERMENKES 2269/2011)
-// ============================================================================
-const PHBS_CONFIG = [
-  { code: "PHBS_1", label: "Persalinan ditolong oleh tenaga kesehatan", conditional: true },
-  { code: "PHBS_2", label: "Memberi bayi ASI eksklusif", conditional: true },
-  { code: "PHBS_3", label: "Menimbang bayi dan balita secara berkala", conditional: true },
-  { code: "PHBS_4", label: "Menggunakan air bersih", conditional: false },
-  { code: "PHBS_5", label: "Mencuci tangan dengan air bersih dan sabun (CTPS)", conditional: false },
-  { code: "PHBS_6", label: "Menggunakan jamban sehat", conditional: false },
-  { code: "PHBS_7", label: "Memberantas jentik di rumah (PSN 3M Plus)", conditional: false },
-  { code: "PHBS_8", label: "Makan buah dan sayur setiap hari", conditional: false },
-  { code: "PHBS_9", label: "Melakukan aktivitas fisik setiap hari", conditional: false },
-  { code: "PHBS_10", label: "Tidak merokok di dalam rumah", conditional: false }
-];
-
-// Evaluasi nilai jawaban satu indikator PHBS:
-// Mengembalikan "YES" (terpenuhi), "NO" (tidak terpenuhi), atau "NA" (tidak ada sasaran / kosong)
-function evalPhbsAnswer(rawVal, isConditional) {
-  const s = cleanText(rawVal);
-  if (!s) return "NA";
-  const lower = s.toLowerCase();
-
-  // Deteksi "Tidak Ada Sasaran / Tidak Berlaku / N/A"
-  if (
-    lower.startsWith("3=") ||
-    lower.startsWith("9=") ||
-    lower.startsWith("0=") ||
-    /tidak ada|bukan sasaran|tidak berlaku|n\/a|na\b/i.test(lower)
-  ) {
-    return "NA";
-  }
-
-  // Deteksi jawaban Memenuhi Syarat
-  if (
-    lower.startsWith("1=") ||
-    lower === "1" ||
-    /^ya\b|^memenuhi|^terpenuhi|^sesuai/i.test(lower)
-  ) {
-    return "YES";
-  }
-
-  // Deteksi jawaban Tidak Memenuhi Syarat
-  if (
-    lower.startsWith("2=") ||
-    lower === "2" ||
-    /^tidak\b|^belum\b|^tidak memenuhi/i.test(lower)
-  ) {
-    return "NO";
-  }
-
-  return isConditional ? "NA" : "NO";
-}
-
-function evaluateSingleRutaPhbs(ruta) {
-  let applicable = 0;
-  let met = 0;
-  const failedItems = [];
-  const perItem = {};
-
-  PHBS_CONFIG.forEach((cfg, idx) => {
-    const status = evalPhbsAnswer(ruta[cfg.code], cfg.conditional);
-    perItem[cfg.code] = status;
-    if (status === "YES") {
-      applicable++;
-      met++;
-    } else if (status === "NO") {
-      applicable++;
-      failedItems.push(`${idx + 1}. ${cfg.label}`);
-    }
-  });
-
-  if (applicable === 0) {
-    return {
-      applicable: 0,
-      met: 0,
-      pct: 0,
-      statusCode: "BELUM_DIISI",
-      statusLabel: "Belum Diisi",
-      strata: "-",
-      failedItems,
-      perItem
-    };
-  }
-
-  const pct = (met / applicable) * 100;
-  const isBerPhbs = met === applicable; // 100% dari indikator yang berlaku di RUTA tersebut
-  let strata = "Pratama (<50%)";
-  if (isBerPhbs) strata = "Paripurna / Ber-PHBS (100%)";
-  else if (pct >= 75) strata = "Utama (75–99%)";
-  else if (pct >= 50) strata = "Madya (50–74%)";
-
-  return {
-    applicable,
-    met,
-    pct,
-    statusCode: isBerPhbs ? "BER_PHBS" : "TIDAK_PHBS",
-    statusLabel: isBerPhbs ? "Ber-PHBS" : "Tidak Ber-PHBS",
-    strata,
-    failedItems,
-    perItem
-  };
-}
-
-function renderTabPhbs(rutas) {
-  const evaluated = rutas.map(r => ({
-    ruta: r,
-    phbs: evaluateSingleRutaPhbs(r)
-  }));
-
-  const validList = evaluated.filter(x => x.phbs.statusCode !== "BELUM_DIISI");
-  const berPhbsList = validList.filter(x => x.phbs.statusCode === "BER_PHBS");
-  const tidakPhbsList = validList.filter(x => x.phbs.statusCode === "TIDAK_PHBS");
-  const utamaList = validList.filter(x => x.phbs.statusCode === "TIDAK_PHBS" && x.phbs.pct >= 75);
-  const pratamaMadyaList = validList.filter(x => x.phbs.statusCode === "TIDAK_PHBS" && x.phbs.pct < 75);
-
-  const totalValid = validList.length;
-  document.getElementById("kpiPhbsYa").textContent = fmtNum(berPhbsList.length);
-  document.getElementById("kpiPhbsYaSub").textContent = `${fmtPct(berPhbsList.length, totalValid)} dari ${fmtNum(totalValid)} RUTA dinilai PHBS`;
-
-  document.getElementById("kpiPhbsTidak").textContent = fmtNum(tidakPhbsList.length);
-  document.getElementById("kpiPhbsTidakSub").textContent = `${fmtPct(tidakPhbsList.length, totalValid)} belum memenuhi 100% indikator berlaku`;
-
-  document.getElementById("kpiPhbsUtama").textContent = fmtNum(utamaList.length);
-  document.getElementById("kpiPhbsUtamaSub").textContent = `${fmtPct(utamaList.length, totalValid)} (kurang 1–2 indikator lagi)`;
-
-  document.getElementById("kpiPhbsPratamaMadya").textContent = fmtNum(pratamaMadyaList.length);
-  document.getElementById("kpiPhbsPratamaMadyaSub").textContent = `${fmtPct(pratamaMadyaList.length, totalValid)} butuh pembinaan intensif`;
-
-  // Tabel A: Capaian 10 Indikator PHBS
-  const tb10 = document.querySelector("#tblPhbs10 tbody");
-  tb10.innerHTML = "";
-  PHBS_CONFIG.forEach((cfg, idx) => {
-    let nYes = 0;
-    let nNo = 0;
-    let nNa = 0;
-    evaluated.forEach(item => {
-      const st = item.phbs.perItem[cfg.code];
-      if (st === "YES") nYes++;
-      else if (st === "NO") nNo++;
-      else nNa++;
-    });
-    const nApplicable = nYes + nNo;
-    tb10.innerHTML += `
-      <tr>
-        <td>${idx + 1}</td>
-        <td><code>${cfg.code}</code></td>
-        <td><strong>${cfg.label}</strong></td>
-        <td>${cfg.conditional ? "Bersyarat (Jika ada sasaran)" : "Universal (Semua RUTA)"}</td>
-        <td class="num">${fmtNum(nApplicable)}</td>
-        <td class="num">${fmtNum(nYes)}</td>
-        <td class="num">${fmtNum(nNo)}</td>
-        <td class="num">${fmtNum(nNa)}</td>
-        <td class="num"><strong>${fmtPct(nYes, nApplicable)}</strong></td>
-      </tr>
-    `;
-  });
-
-  // Tabel B: Rekapitulasi PHBS per Puskesmas
-  const tbPkm = document.querySelector("#tblPhbsPkm tbody");
-  tbPkm.innerHTML = "";
-  const pkmList = getUniquePkmNames();
-  pkmList.forEach((pName, idx) => {
-    const pRutas = state.rutaRecords.filter(r => r._Puskesmas === pName);
-    const pEval = pRutas.map(evaluateSingleRutaPhbs).filter(x => x.statusCode !== "BELUM_DIISI");
-    const cYa = pEval.filter(x => x.statusCode === "BER_PHBS").length;
-    const cNo = pEval.filter(x => x.statusCode === "TIDAK_PHBS").length;
-    const cUtama = pEval.filter(x => x.statusCode === "TIDAK_PHBS" && x.pct >= 75).length;
-    const cMadya = pEval.filter(x => x.statusCode === "TIDAK_PHBS" && x.pct >= 50 && x.pct < 75).length;
-    const cPratama = pEval.filter(x => x.statusCode === "TIDAK_PHBS" && x.pct < 50).length;
-
-    tbPkm.innerHTML += `
-      <tr>
-        <td>${idx + 1}</td>
-        <td><strong>${pName}</strong></td>
-        <td class="num">${fmtNum(pEval.length)}</td>
-        <td class="num">${fmtNum(cYa)}</td>
-        <td class="num"><strong>${fmtPct(cYa, pEval.length)}</strong></td>
-        <td class="num">${fmtNum(cNo)}</td>
-        <td class="num">${fmtNum(cUtama)}</td>
-        <td class="num">${fmtNum(cMadya)}</td>
-        <td class="num">${fmtNum(cPratama)}</td>
-      </tr>
-    `;
-  });
-
-  // Tabel C: Daftar RUTA dengan Filter
-  window._lastEvaluatedPhbs = evaluated;
-  filterAndRenderPhbsRutaRows();
-}
-
-function filterAndRenderPhbsRutaRows() {
-  const list = window._lastEvaluatedPhbs || [];
-  const statusFilter = document.getElementById("filterPhbsStatus").value;
-  const q = document.getElementById("searchPhbsInput").value.trim().toLowerCase();
-
-  const filtered = list.filter(({ ruta, phbs }) => {
-    if (statusFilter !== "ALL" && phbs.statusCode !== statusFilter) return false;
-    if (q) {
-      const hay = `${ruta.ID_Ruta} ${ruta.KK_Nama} ${ruta._DesaBaku} ${ruta._Puskesmas} ${ruta._KaderBaku}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
-
-  const tbList = document.querySelector("#tblPhbsRutaList tbody");
-  tbList.innerHTML = "";
-  filtered.slice(0, 500).forEach(({ ruta, phbs }, idx) => {
-    const pillClass = phbs.statusCode === "BER_PHBS"
-      ? "pill-ok"
-      : (phbs.statusCode === "TIDAK_PHBS" ? "pill-high" : "pill-med");
-    tbList.innerHTML += `
-      <tr>
-        <td>${idx + 1}</td>
-        <td><span class="pill ${pillClass}">${phbs.statusLabel}</span></td>
-        <td>${phbs.strata}</td>
-        <td><strong>${phbs.met} / ${phbs.applicable}</strong> (${phbs.applicable > 0 ? phbs.pct.toFixed(0) + "%" : "-"})</td>
-        <td>${ruta._Puskesmas || "-"}</td>
-        <td>${ruta._DesaBaku || "-"}</td>
-        <td><code>${ruta.ID_Ruta || "-"}</code></td>
-        <td><strong>${ruta.KK_Nama || "-"}</strong></td>
-        <td>${phbs.failedItems.length > 0 ? phbs.failedItems.join("; ") : (phbs.statusCode === "BER_PHBS" ? "Semua indikator terpenuhi" : "Data PHBS belum terisi")}</td>
-      </tr>
-    `;
-  });
-}
-
-function exportPhbsExcel() {
-  const wb = XLSX.utils.book_new();
-  const { rutas, pkmVal } = getFilteredData();
-  const prefix = pkmVal === "ALL" ? "Kab_Majene" : pkmVal.replace(/\s+/g, "_");
-
-  // Sheet 1: Capaian 10 Indikator
-  const rows10 = Array.from(document.querySelectorAll("#tblPhbs10 tbody tr")).map(tr => {
-    const tds = Array.from(tr.querySelectorAll("td")).map(td => td.innerText.trim());
-    return {
-      No: tds[0], Kode: tds[1], Indikator_PHBS: tds[2], Jenis_Sasaran: tds[3],
-      Sasaran_Berlaku_N: tds[4], Memenuhi_n: tds[5], Tidak_Memenuhi: tds[6],
-      Tidak_Ada_Sasaran_NA: tds[7], Persentase_Capaian: tds[8]
-    };
-  });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows10), "1_Capaian_10_Indikator");
-
-  // Sheet 2: Rekap per Puskesmas
-  const rowsPkm = Array.from(document.querySelectorAll("#tblPhbsPkm tbody tr")).map(tr => {
-    const tds = Array.from(tr.querySelectorAll("td")).map(td => td.innerText.trim());
-    return {
-      No: tds[0], Puskesmas: tds[1], Total_RUTA_Dinilai: tds[2],
-      Ber_PHBS: tds[3], Persen_Ber_PHBS: tds[4], Tidak_Ber_PHBS: tds[5],
-      Utama: tds[6], Madya: tds[7], Pratama: tds[8]
-    };
-  });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rowsPkm), "2_Rekap_PHBS_Puskesmas");
-
-  // Sheet 3: Rincian Status PHBS per RUTA
-  const rowsRuta = rutas.map((r, i) => {
-    const ev = evaluateSingleRutaPhbs(r);
-    return {
-      No: i + 1,
-      Puskesmas: r._Puskesmas,
-      Desa_Kelurahan: r._DesaBaku,
-      Dusun_Lingkungan: r._DusunBaku,
-      ID_RUTA_No_KK: r.ID_Ruta,
-      Nama_Kepala_Keluarga: r.KK_Nama,
-      Petugas_Pendata: r._KaderBaku,
-      Indikator_Terpenuhi: ev.met,
-      Indikator_Berlaku: ev.applicable,
-      Skor_Persen: ev.applicable > 0 ? Number(ev.pct.toFixed(1)) : 0,
-      Status_Akhir_PHBS: ev.statusLabel,
-      Klasifikasi_Pembinaan: ev.strata,
-      Indikator_Belum_Terpenuhi: ev.failedItems.join("; ")
-    };
-  });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rowsRuta), "3_Status_PHBS_Per_RUTA");
-
-  XLSX.writeFile(wb, `Laporan_10_Indikator_PHBS_${prefix}.xlsx`);
 }
 
 function renderTab3DusunKader(rutas, inds, audits) {
@@ -1458,11 +1199,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   document.getElementById("filterDesa").addEventListener("change", renderDashboard);
   document.getElementById("filterCleanMode").addEventListener("change", renderDashboard);
-
-  // PHBS Tab Filters & Export
-  document.getElementById("filterPhbsStatus").addEventListener("change", filterAndRenderPhbsRutaRows);
-  document.getElementById("searchPhbsInput").addEventListener("input", filterAndRenderPhbsRutaRows);
-  document.getElementById("btnExportPhbsExcel").addEventListener("click", exportPhbsExcel);
 
   // Audit Filters
   document.getElementById("filterAuditType").addEventListener("change", () => filterAndRenderAuditRows(getFilteredData().audits));
