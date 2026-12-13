@@ -382,6 +382,7 @@ async function handleFilesUpload(fileList) {
       raw._DesaBaku = geo.desaBaku;
       raw._DusunBaku = standardizeDusun(raw.Dusun_Ling);
       raw._KaderBaku = standardizePetugas(raw.P_Pendata);
+      raw._OverridePkm = overridePkm !== "AUTO" ? overridePkm : "";
       raw._SourceFile = f.name;
       state.rutaRecords.push(raw);
       addedRuta++;
@@ -414,23 +415,67 @@ async function handleFilesUpload(fileList) {
 // ============================================================================
 // 3. RE-MAPPING & DASHBOARD COMPUTATION
 // ============================================================================
+function inferPkmFromFilename(fileName, pkmList) {
+  const fn = cleanText(fileName).toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  if (!fn) return "";
+  // Urutkan nama PKM terpanjang lebih dulu agar "banggae ii" dicek sebelum "banggae i", "sendana ii" sebelum "sendana i"
+  const sorted = [...pkmList].sort((a, b) => b.length - a.length);
+  for (const pkm of sorted) {
+    const shortName = pkm.toLowerCase().replace(/^pkm\s+/, "").trim();
+    const regex = new RegExp(`(^|\\s)${shortName.replace(/\s+/g, "\\s+")}(\\s|$)`, "i");
+    if (regex.test(fn)) return pkm;
+  }
+  return "";
+}
+
+function getDominantPkm(countMap) {
+  let bestPkm = "";
+  let bestCnt = 0;
+  for (const [pkm, cnt] of countMap.entries()) {
+    if (pkm && pkm !== "Belum Terpetakan" && cnt > bestCnt) {
+      bestPkm = pkm;
+      bestCnt = cnt;
+    }
+  }
+  return bestPkm;
+}
+
 function relinkAndRefreshAll() {
   // Petakan ulang seluruh RUTA berdasarkan wilayahMaster terkini
   const rutaMap = new Map();
+  const filePkmCounts = new Map();
+  const kaderPkmCounts = new Map();
+
   state.rutaRecords.forEach(r => {
-    const geo = resolveWilayah(r.Desa_Kel, r.ID_Ruta, state.wilayahMaster, "AUTO");
+    const geo = resolveWilayah(r.Desa_Kel, r.ID_Ruta, state.wilayahMaster, r._OverridePkm || "AUTO");
     r._Puskesmas = geo.puskesmas;
     r._DesaBaku = geo.desaBaku;
     r._DusunBaku = standardizeDusun(r.Dusun_Ling);
     r._KaderBaku = standardizePetugas(r.P_Pendata);
+
     const idR = cleanText(r.ID_Ruta);
     if (idR && !rutaMap.has(idR)) rutaMap.set(idR, r);
+
+    if (r._SourceFile) {
+      if (!filePkmCounts.has(r._SourceFile)) filePkmCounts.set(r._SourceFile, new Map());
+      const fm = filePkmCounts.get(r._SourceFile);
+      fm.set(r._Puskesmas, (fm.get(r._Puskesmas) || 0) + 1);
+    }
+    if (r._KaderBaku && r._KaderBaku !== "(TANPA NAMA)") {
+      if (!kaderPkmCounts.has(r._KaderBaku)) kaderPkmCounts.set(r._KaderBaku, new Map());
+      const km = kaderPkmCounts.get(r._KaderBaku);
+      km.set(r._Puskesmas, (km.get(r._Puskesmas) || 0) + 1);
+    }
   });
+
+  const allPkmNames = getUniquePkmNames();
 
   // Hubungkan setiap Individu ke Puskesmas & Desa RUTA induknya
   state.indRecords.forEach(ind => {
+    ind._KaderBaku = standardizePetugas(ind.P_Pendata);
     const idR = cleanText(ind.ID_Ruta);
     const parent = rutaMap.get(idR);
+
     if (parent) {
       ind._Puskesmas = parent._Puskesmas;
       ind._DesaBaku = parent._DesaBaku;
@@ -438,12 +483,25 @@ function relinkAndRefreshAll() {
       ind._IsOrphan = false;
     } else {
       const kode6 = idR.replace(/[^0-9]/g, "").slice(0, 6);
-      ind._Puskesmas = ind._OverridePkm || KEC_TO_DEFAULT_PKM[kode6] || "Belum Terpetakan";
+      const fromFileRutas = ind._SourceFile && filePkmCounts.has(ind._SourceFile)
+        ? getDominantPkm(filePkmCounts.get(ind._SourceFile))
+        : "";
+      const fromKader = ind._KaderBaku && kaderPkmCounts.has(ind._KaderBaku)
+        ? getDominantPkm(kaderPkmCounts.get(ind._KaderBaku))
+        : "";
+      const fromFilename = inferPkmFromFilename(ind._SourceFile, allPkmNames);
+
+      ind._Puskesmas =
+        ind._OverridePkm ||
+        fromFileRutas ||
+        fromKader ||
+        fromFilename ||
+        KEC_TO_DEFAULT_PKM[kode6] ||
+        "Belum Terpetakan";
       ind._DesaBaku = "(Tanpa Induk RUTA / Orphan)";
       ind._DusunBaku = "(ORPHAN)";
       ind._IsOrphan = true;
     }
-    ind._KaderBaku = standardizePetugas(ind.P_Pendata);
   });
 
   // Jalankan Audit Engine
