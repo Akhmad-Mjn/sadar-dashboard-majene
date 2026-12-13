@@ -90,7 +90,7 @@
         <div class="dropzone-icon">&#128194;</div>
         <p class="dropzone-title">Seret &amp; lepas file <code>.sadar</code> atau <code>.csv</code> di sini, atau klik untuk memilih file</p>
         <p class="dropzone-sub">Sistem otomatis mengenali tabel RUTA vs Individu, menghapus duplikasi identik, dan memetakan ke 11 Puskesmas.</p>
-        <input type="file" id="fileInput" multiple accept=".csv,.sadar,.json,.txt" hidden />
+        <input type="file" id="fileInput" multiple hidden />
       </div>
       <div id="uploadLog" class="upload-log"></div>
     </div>
@@ -101,9 +101,10 @@
     <div class="tabs-inner">
       <button class="tab-btn active" data-tab="tab-overview">1. Ringkasan &amp; Komparasi PKM</button>
       <button class="tab-btn" data-tab="tab-indikator">2. Indikator Keluarga &amp; Siklus Hidup</button>
-      <button class="tab-btn" data-tab="tab-wilayah">3. Sebaran Dusun &amp; Kader</button>
-      <button class="tab-btn" data-tab="tab-audit">4. Audit Kualitas Data <span id="badgeAuditCount" class="badge-count">0</span></button>
-      <button class="tab-btn" data-tab="tab-master">5. Pengaturan Wilayah &amp; Sasaran</button>
+      <button class="tab-btn" data-tab="tab-phbs">3. 10 Indikator PHBS</button>
+      <button class="tab-btn" data-tab="tab-wilayah">4. Sebaran Dusun &amp; Kader</button>
+      <button class="tab-btn" data-tab="tab-audit">5. Audit Kualitas Data <span id="badgeAuditCount" class="badge-count">0</span></button>
+      <button class="tab-btn" data-tab="tab-master">6. Pengaturan Wilayah &amp; Sasaran</button>
     </div>
   </nav>
 
@@ -113,7 +114,7 @@
     <div id="emptyStateBox" class="empty-state">
       <div class="empty-icon">&#128202;</div>
       <h2>Belum Ada Data Survei yang Diunggah</h2>
-      <p>Silakan klik tombol <strong>"+ Unggah File (.sadar / .csv)"</strong> di pojok kanan atas untuk memasukkan file backup <code>.sadar</code> atau <code>.csv</code> dari Puskesmas. Pastikan juga Anda telah mengimpor matriks wilayah kerja resmi pada tab <strong>5. Pengaturan Wilayah &amp; Sasaran</strong>.</p>
+      <p>Silakan klik tombol <strong>"+ Unggah File (.sadar / .csv)"</strong> di pojok kanan atas untuk memasukkan file backup <code>.sadar</code> atau <code>.csv</code> dari Puskesmas. Pastikan juga Anda telah mengimpor matriks wilayah kerja resmi pada tab <strong>6. Pengaturan Wilayah &amp; Sasaran</strong>.</p>
       <div class="empty-actions">
         <button id="btnEmptyUpload" class="btn btn-primary">Unggah File Data Sekarang</button>
         <button id="btnEmptyGoMaster" class="btn btn-outline">Impor Matriks Wilayah Excel (.xlsx)</button>
@@ -256,7 +257,119 @@
       </div>
     </div>
 
-    <!-- TAB 3: SEBARAN DUSUN & KADER -->
+    <!-- TAB 3: 10 INDIKATOR PHBS TATANAN RUMAH TANGGA -->
+    <div id="tab-phbs" class="tab-pane">
+      <div class="kpi-grid">
+        <div class="kpi-card accent-emerald">
+          <span class="kpi-label">RUTA Ber-PHBS (Paripurna 100%)</span>
+          <div class="kpi-value" id="kpiPhbsYa">0</div>
+          <span class="kpi-sub" id="kpiPhbsYaSub">0,0% dari total RUTA terdata</span>
+        </div>
+        <div class="kpi-card accent-red">
+          <span class="kpi-label">RUTA Tidak Ber-PHBS</span>
+          <div class="kpi-value" id="kpiPhbsTidak">0</div>
+          <span class="kpi-sub" id="kpiPhbsTidakSub">0,0% belum memenuhi seluruh indikator berlaku</span>
+        </div>
+        <div class="kpi-card accent-teal">
+          <span class="kpi-label">Klasifikasi Utama (75% – &lt;100%)</span>
+          <div class="kpi-value" id="kpiPhbsUtama">0</div>
+          <span class="kpi-sub" id="kpiPhbsUtamaSub">Mendekati status Ber-PHBS</span>
+        </div>
+        <div class="kpi-card accent-amber">
+          <span class="kpi-label">Klasifikasi Pratama &amp; Madya (&lt;75%)</span>
+          <div class="kpi-value" id="kpiPhbsPratamaMadya">0</div>
+          <span class="kpi-sub" id="kpiPhbsPratamaMadyaSub">Prioritas intervensi penyuluhan</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>A. Capaian 10 Indikator PHBS Tatanan Rumah Tangga (Permenkes No. 2269/2011)</h3>
+            <span class="card-hint">Indikator bersyarat (No. 1–3) otomatis mengecualikan RUTA tanpa sasaran dari pembagi (N)</span>
+          </div>
+          <button id="btnExportPhbsExcel" class="btn btn-primary btn-sm">Unduh Rekap &amp; Rincian PHBS (.xlsx)</button>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="tblPhbs10">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Kode</th>
+                <th>Indikator PHBS Rumah Tangga</th>
+                <th>Jenis Sasaran</th>
+                <th class="num">Sasaran Berlaku (N)</th>
+                <th class="num">Memenuhi (n)</th>
+                <th class="num">Tidak Memenuhi</th>
+                <th class="num">Tidak Ada Sasaran (N/A)</th>
+                <th class="num">% Capaian</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card mt-20">
+        <div class="card-header">
+          <h3>B. Rekapitulasi Status PHBS Rumah Tangga per Puskesmas</h3>
+          <span class="card-hint">Perbandingan persentase RUTA Ber-PHBS lintas wilayah kerja</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="tblPhbsPkm">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Nama Puskesmas</th>
+                <th class="num">Total RUTA</th>
+                <th class="num">Ber-PHBS (100%)</th>
+                <th class="num">% Ber-PHBS</th>
+                <th class="num">Tidak Ber-PHBS</th>
+                <th class="num">Utama (75–99%)</th>
+                <th class="num">Madya (50–74%)</th>
+                <th class="num">Pratama (&lt;50%)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card mt-20">
+        <div class="card-header">
+          <h3>C. Daftar Evaluasi Status PHBS per Rumah Tangga (RUTA)</h3>
+          <div class="inline-filters">
+            <select id="filterPhbsStatus">
+              <option value="ALL">Semua Status PHBS</option>
+              <option value="BER_PHBS">Ber-PHBS (Memenuhi 100%)</option>
+              <option value="TIDAK_PHBS">Tidak Ber-PHBS</option>
+              <option value="BELUM_DIISI">Data PHBS Belum Terisi</option>
+            </select>
+            <input type="text" id="searchPhbsInput" placeholder="Cari No. KK, Nama KK, Desa, atau Kader..." />
+          </div>
+        </div>
+        <div class="table-responsive max-h-500">
+          <table class="data-table" id="tblPhbsRutaList">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Status Akhir</th>
+                <th>Klasifikasi</th>
+                <th>Skor Berlaku</th>
+                <th>Puskesmas</th>
+                <th>Desa / Kelurahan</th>
+                <th>ID RUTA (No. KK)</th>
+                <th>Nama Kepala Keluarga</th>
+                <th>Indikator Belum Terpenuhi</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: SEBARAN DUSUN & KADER -->
     <div id="tab-wilayah" class="tab-pane">
       <div class="grid-2">
         <div class="card">
@@ -305,7 +418,7 @@
       </div>
     </div>
 
-    <!-- TAB 4: AUDIT KUALITAS DATA -->
+    <!-- TAB 5: AUDIT KUALITAS DATA -->
     <div id="tab-audit" class="tab-pane">
       <div class="audit-summary-strip" id="auditSummaryStrip"></div>
 
@@ -342,7 +455,7 @@
       </div>
     </div>
 
-    <!-- TAB 5: PENGATURAN WILAYAH & SASARAN -->
+    <!-- TAB 6: PENGATURAN WILAYAH & SASARAN -->
     <div id="tab-master" class="tab-pane">
       <div class="card">
         <div class="card-header">
