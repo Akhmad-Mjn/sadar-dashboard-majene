@@ -73,9 +73,6 @@ async function loadStateFromDB() {
 // ============================================================================
 // 2. FILE PARSER (.sadar JSON/CSV & .csv RUTA/Individu)
 // ============================================================================
-// ============================================================================
-// 2. FILE PARSER (.sadar JSON/CSV & .csv RUTA/Individu) — VERSI PERBAIKAN
-// ============================================================================
 function normalizeRecordKeys(rawObj) {
   if (!rawObj || typeof rawObj !== "object") return rawObj;
   const keyMap = {
