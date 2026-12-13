@@ -710,6 +710,104 @@ function renderTab1TablesAndCharts(rutas, inds, audits, pkmVal) {
   });
 }
 
+const PHBS_DEFS = [
+  { code: "PHBS_1", q: "Q26", label: "Persalinan ditolong oleh tenaga kesehatan (di faskes / nakes terlatih)", hasNA: true },
+  { code: "PHBS_2", q: "Q27", label: "Pemberian ASI Eksklusif (Bayi 0–6 bulan hanya diberi ASI)", hasNA: true },
+  { code: "PHBS_3", q: "Q28", label: "Menimbang balita setiap bulan secara rutin di Posyandu / Faskes", hasNA: true },
+  { code: "PHBS_4", q: "Q29", label: "Menggunakan air bersih untuk kebutuhan minum, memasak, mandi, mencuci", hasNA: false },
+  { code: "PHBS_5", q: "Q30", label: "Mencuci tangan dengan air mengalir dan sabun", hasNA: false },
+  { code: "PHBS_6", q: "Q31", label: "Menggunakan jamban sehat (leher angsa dengan tangki septik)", hasNA: false },
+  { code: "PHBS_7", q: "Q32", label: "Memberantas jentik nyamuk di rumah secara rutin seminggu sekali (3M Plus)", hasNA: false },
+  { code: "PHBS_8", q: "Q33", label: "Makan buah dan sayur setiap hari (minimal 3 porsi)", hasNA: false },
+  { code: "PHBS_9", q: "Q34", label: "Melakukan aktivitas fisik / olahraga setiap hari (minimal 30 menit)", hasNA: false },
+  { code: "PHBS_10", q: "Q35", label: "Tidak merokok di dalam rumah (tidak ada anggota/tamu merokok di dalam)", hasNA: false }
+];
+
+function classifyPhbsValue(rawVal) {
+  const v = cleanText(rawVal);
+  if (!v) return "EMPTY";
+  if (v.startsWith("1=") || /^ya$/i.test(v)) return "YA";
+  if (v.startsWith("2=") || /^tidak$/i.test(v)) return "TIDAK";
+  if (v.startsWith("3=") || /n\/a|tidak ada|not applicable/i.test(v)) return "NA";
+  return "OTHER";
+}
+
+function computePhbsSummary(rutas) {
+  const indStats = PHBS_DEFS.map(d => ({ ...d, yaCount: 0, tidakCount: 0, naCount: 0, validN: 0 }));
+  let totalEvaluated = 0;
+  let berPhbsCount = 0;
+  let belumPhbsCount = 0;
+  let sumRatio = 0;
+  const rutaDetails = [];
+
+  rutas.forEach(r => {
+    let applicable = 0;
+    let met = 0;
+    let notMetList = [];
+
+    PHBS_DEFS.forEach((def, i) => {
+      const val = r[def.code] !== undefined ? r[def.code] : r[def.q];
+      const status = classifyPhbsValue(val);
+
+      if (status === "YA") {
+        indStats[i].yaCount++;
+        applicable++;
+        met++;
+      } else if (status === "TIDAK") {
+        indStats[i].tidakCount++;
+        applicable++;
+        notMetList.push(def.code);
+      } else if (status === "NA" && def.hasNA) {
+        indStats[i].naCount++;
+      } else if (!def.hasNA && status !== "EMPTY") {
+        applicable++;
+        notMetList.push(def.code);
+      }
+    });
+
+    let klasifikasi = "Data PHBS Kosong";
+    if (applicable > 0) {
+      totalEvaluated++;
+      sumRatio += met / applicable;
+      if (met === applicable) {
+        berPhbsCount++;
+        klasifikasi = "Ber-PHBS";
+      } else {
+        belumPhbsCount++;
+        klasifikasi = "Belum Ber-PHBS";
+      }
+    }
+
+    rutaDetails.push({
+      Puskesmas: r._Puskesmas || "-",
+      Desa_Kel: r._DesaBaku || r.Desa_Kel || "-",
+      Dusun_Ling: r._DusunBaku || r.Dusun_Ling || "-",
+      ID_Responden: r.ID_Responden || "-",
+      ID_RUTA_No_KK: r.ID_Ruta || "-",
+      Nama_KK: r.KK_Nama || "-",
+      Petugas_Pendata: r._KaderBaku || r.P_Pendata || "-",
+      Indikator_Berlaku: applicable,
+      Indikator_Terpenuhi: met,
+      Klasifikasi_PHBS: klasifikasi,
+      Indikator_Belum_Terpenuhi: notMetList.length > 0 ? notMetList.join(", ") : "-"
+    });
+  });
+
+  indStats.forEach(s => { s.validN = s.yaCount + s.tidakCount; });
+  const avgCompliancePct = totalEvaluated > 0
+    ? ((sumRatio / totalEvaluated) * 100).toFixed(1).replace(".", ",") + "%"
+    : "0,0%";
+
+  return {
+    indicators: indStats,
+    totalEvaluated,
+    berPhbsCount,
+    belumPhbsCount,
+    avgCompliancePct,
+    rutaDetails
+  };
+}
+
 function renderTab2Indikator(rutas, inds) {
   const nR = rutas.length;
   const tbR = document.querySelector("#tblIndikatorRuta tbody");
@@ -782,7 +880,7 @@ function renderTab2Indikator(rutas, inds) {
   });
 
 
-  // Tabel 10 Indikator PHBS Tatanan Rumah Tangga (PHBS_1 s.d. PHBS_10)
+  // Tabel 10 Indikator PHBS Tatanan Rumah Tangga (PHBS_1 s.d. PHBS_10) & Klasifikasi Permenkes 2269/2011
   let tbPhbs = document.querySelector("#tblIndikatorPhbs tbody");
   if (!tbPhbs) {
     const tab2 = document.getElementById("tab-indikator");
@@ -792,9 +890,13 @@ function renderTab2Indikator(rutas, inds) {
       cardDiv.id = "cardIndikatorPhbs";
       cardDiv.innerHTML = `
         <div class="card-header">
-          <h3>B. Rekapitulasi 10 Indikator PHBS Tatanan Rumah Tangga (PHBS 1 – PHBS 10)</h3>
-          <span class="card-hint">Untuk PHBS 1–3, sasaran valid (N) otomatis mengecualikan responden N/A</span>
+          <div>
+            <h3>B. Rekapitulasi 10 Indikator PHBS Tatanan Rumah Tangga (Permenkes No. 2269/Menkes/Per/XI/2011)</h3>
+            <span class="card-hint">Sasaran valid (N) pada PHBS 1–3 mengecualikan N/A. RUTA dikategorikan <strong>Ber-PHBS</strong> jika memenuhi 100% indikator yang berlaku pada RUTA tersebut.</span>
+          </div>
+          <button id="btnDownloadPhbs" class="btn btn-primary btn-sm">&#11015; Unduh Rekap PHBS (.xlsx)</button>
         </div>
+        <div id="phbsSummaryBanner" class="kpi-grid" style="margin-bottom: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));"></div>
         <div class="table-responsive">
           <table class="data-table" id="tblIndikatorPhbs">
             <thead>
@@ -820,52 +922,52 @@ function renderTab2Indikator(rutas, inds) {
         tab2.appendChild(cardDiv);
       }
       tbPhbs = cardDiv.querySelector("tbody");
+      const dynBtn = cardDiv.querySelector("#btnDownloadPhbs");
+      if (dynBtn) dynBtn.addEventListener("click", exportPhbsExcel);
     }
+  }
+
+  // Hitung status Ber-PHBS vs Belum Ber-PHBS per RUTA sesuai Permenkes 2269/2011
+  const phbsSummary = computePhbsSummary(rutas);
+  const bannerEl = document.getElementById("phbsSummaryBanner");
+  if (bannerEl) {
+    bannerEl.innerHTML = `
+      <div class="kpi-card accent-navy" style="padding: 12px 14px;">
+        <span class="kpi-label">Total RUTA Dinilai PHBS</span>
+        <div class="kpi-value" style="font-size: 22px;">${fmtNum(phbsSummary.totalEvaluated)}</div>
+        <span class="kpi-sub">Dari ${fmtNum(rutas.length)} RUTA cakupan aktif</span>
+      </div>
+      <div class="kpi-card accent-emerald" style="padding: 12px 14px; background: #ecfdf5;">
+        <span class="kpi-label" style="color: #065f46;">Rumah Tangga Ber-PHBS</span>
+        <div class="kpi-value" style="font-size: 22px; color: #059669;">${fmtNum(phbsSummary.berPhbsCount)} <small style="font-size: 14px;">(${fmtPct(phbsSummary.berPhbsCount, phbsSummary.totalEvaluated)})</small></div>
+        <span class="kpi-sub" style="color: #047857;">Memenuhi 100% indikator PHBS yang berlaku</span>
+      </div>
+      <div class="kpi-card accent-red" style="padding: 12px 14px; background: #fef2f2;">
+        <span class="kpi-label" style="color: #991b1b;">Rumah Tangga Belum Ber-PHBS</span>
+        <div class="kpi-value" style="font-size: 22px; color: #dc2626;">${fmtNum(phbsSummary.belumPhbsCount)} <small style="font-size: 14px;">(${fmtPct(phbsSummary.belumPhbsCount, phbsSummary.totalEvaluated)})</small></div>
+        <span class="kpi-sub" style="color: #b91c1c;">Masih ada &ge;1 indikator berlaku belum terpenuhi</span>
+      </div>
+      <div class="kpi-card accent-teal" style="padding: 12px 14px;">
+        <span class="kpi-label">Rata-rata Pemenuhan Indikator</span>
+        <div class="kpi-value" style="font-size: 22px;">${phbsSummary.avgCompliancePct}</div>
+        <span class="kpi-sub">Rata-rata proporsi indikator terpenuhi per RUTA</span>
+      </div>
+    `;
   }
 
   if (tbPhbs) {
     tbPhbs.innerHTML = "";
-    const phbsDefs = [
-      { code: "PHBS_1", q: "Q26", label: "Persalinan ditolong oleh tenaga kesehatan (di faskes / nakes terlatih)", hasNA: true },
-      { code: "PHBS_2", q: "Q27", label: "Pemberian ASI Eksklusif (Bayi 0–6 bulan hanya diberi ASI)", hasNA: true },
-      { code: "PHBS_3", q: "Q28", label: "Menimbang balita setiap bulan secara rutin di Posyandu / Faskes", hasNA: true },
-      { code: "PHBS_4", q: "Q29", label: "Menggunakan air bersih untuk kebutuhan minum, memasak, mandi, mencuci", hasNA: false },
-      { code: "PHBS_5", q: "Q30", label: "Mencuci tangan dengan air mengalir dan sabun", hasNA: false },
-      { code: "PHBS_6", q: "Q31", label: "Menggunakan jamban sehat (leher angsa dengan tangki septik)", hasNA: false },
-      { code: "PHBS_7", q: "Q32", label: "Memberantas jentik nyamuk di rumah secara rutin seminggu sekali (3M Plus)", hasNA: false },
-      { code: "PHBS_8", q: "Q33", label: "Makan buah dan sayur setiap hari (minimal 3 porsi)", hasNA: false },
-      { code: "PHBS_9", q: "Q34", label: "Melakukan aktivitas fisik / olahraga setiap hari (minimal 30 menit)", hasNA: false },
-      { code: "PHBS_10", q: "Q35", label: "Tidak merokok di dalam rumah (tidak ada anggota/tamu merokok di dalam)", hasNA: false }
-    ];
-
-    phbsDefs.forEach((p, idx) => {
-      let yaCount = 0;
-      let tidakCount = 0;
-      let naCount = 0;
-
-      rutas.forEach(r => {
-        const rawVal = cleanText(r[p.code] !== undefined ? r[p.code] : r[p.q]);
-        if (!rawVal) return;
-        if (rawVal.startsWith("1=") || /^ya$/i.test(rawVal)) {
-          yaCount++;
-        } else if (rawVal.startsWith("2=") || /^tidak$/i.test(rawVal)) {
-          tidakCount++;
-        } else if (rawVal.startsWith("3=") || /n\/a|tidak ada|not applicable/i.test(rawVal)) {
-          naCount++;
-        }
-      });
-
-      const validN = yaCount + tidakCount;
+    phbsSummary.indicators.forEach((p, idx) => {
       tbPhbs.innerHTML += `
         <tr>
           <td>${idx + 1}</td>
           <td><code>${p.code}</code></td>
           <td><strong>${p.label}</strong></td>
-          <td class="num">${fmtNum(validN)}</td>
-          <td class="num">${fmtNum(yaCount)}</td>
-          <td class="num">${fmtNum(tidakCount)}</td>
-          <td class="num">${p.hasNA ? fmtNum(naCount) : "-"}</td>
-          <td class="num"><strong>${fmtPct(yaCount, validN)}</strong></td>
+          <td class="num">${fmtNum(p.validN)}</td>
+          <td class="num">${fmtNum(p.yaCount)}</td>
+          <td class="num">${fmtNum(p.tidakCount)}</td>
+          <td class="num">${p.hasNA ? fmtNum(p.naCount) : "-"}</td>
+          <td class="num"><strong>${fmtPct(p.yaCount, p.validN)}</strong></td>
         </tr>
       `;
     });
@@ -1171,6 +1273,30 @@ function exportFullExcel(auditOnly = false) {
     // Sheet 3: Data Individu Terpetakan
     const cleanInds = inds.map(({ _SourceFile, _OverridePkm, ...rest }) => rest);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cleanInds), "3_Data_Individu");
+
+    // Sheet 4: Rekap 10 Indikator PHBS & Klasifikasi Ber-PHBS
+    const phbsSum = computePhbsSummary(rutas);
+    const phbsRows = phbsSum.indicators.map((p, idx) => ({
+      No: idx + 1,
+      Kode: p.code,
+      Indikator_PHBS: p.label,
+      Sasaran_Valid_N: p.validN,
+      Memenuhi_Ya: p.yaCount,
+      Tidak_Memenuhi: p.tidakCount,
+      NA_Tidak_Berlaku: p.hasNA ? p.naCount : "-",
+      Persentase: p.validN > 0 ? Number(((p.yaCount / p.validN) * 100).toFixed(1)) : 0
+    }));
+    phbsRows.push({
+      No: "",
+      Kode: "RINGKASAN",
+      Indikator_PHBS: `RUTA Ber-PHBS: ${phbsSum.berPhbsCount} (${fmtPct(phbsSum.berPhbsCount, phbsSum.totalEvaluated)}) | Belum Ber-PHBS: ${phbsSum.belumPhbsCount} (${fmtPct(phbsSum.belumPhbsCount, phbsSum.totalEvaluated)})`,
+      Sasaran_Valid_N: phbsSum.totalEvaluated,
+      Memenuhi_Ya: phbsSum.berPhbsCount,
+      Tidak_Memenuhi: phbsSum.belumPhbsCount,
+      NA_Tidak_Berlaku: "-",
+      Persentase: phbsSum.totalEvaluated > 0 ? Number(((phbsSum.berPhbsCount / phbsSum.totalEvaluated) * 100).toFixed(1)) : 0
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(phbsRows), "4_Rekap_10_Indikator_PHBS");
   }
 
   // Sheet Audit Anomali
@@ -1186,12 +1312,70 @@ function exportFullExcel(auditOnly = false) {
     Petugas_Pendata: a.kader,
     Keterangan_Tindak_Lanjut: a.keterangan
   }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(auditRows), auditOnly ? "Log_Audit_Anomali" : "4_Log_Audit_Anomali");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(auditRows), auditOnly ? "Log_Audit_Anomali" : "5_Log_Audit_Anomali");
 
   const fname = auditOnly
     ? `Log_Audit_Anomali_SADAR_${prefix}.xlsx`
     : `Rekap_Lengkap_SADAR_${prefix}.xlsx`;
   XLSX.writeFile(wb, fname);
+}
+
+
+function exportHtmlTableToExcel(tableSelector, sheetName, filePrefix) {
+  const { pkmVal } = getFilteredData();
+  const scope = pkmVal === "ALL" ? "Kab_Majene" : pkmVal.replace(/\s+/g, "_");
+  const table = document.querySelector(tableSelector);
+  if (!table) return;
+  const wb = XLSX.utils.table_to_book(table, { sheet: sheetName });
+  XLSX.writeFile(wb, `${filePrefix}_${scope}.xlsx`);
+}
+
+function exportPhbsExcel() {
+  const { rutas, pkmVal } = getFilteredData();
+  const scope = pkmVal === "ALL" ? "Kab_Majene" : pkmVal.replace(/\s+/g, "_");
+  const phbsSum = computePhbsSummary(rutas);
+  const wb = XLSX.utils.book_new();
+
+  // Sheet 1: Ringkasan Status Rumah Tangga Ber-PHBS (Permenkes 2269/2011)
+  const summarySheet = [
+    {
+      Kategori_Klasifikasi_Permenkes_2269_2011: "Rumah Tangga Ber-PHBS (Memenuhi 100% Indikator Berlaku)",
+      Jumlah_RUTA: phbsSum.berPhbsCount,
+      Total_RUTA_Dinilai: phbsSum.totalEvaluated,
+      Persentase: fmtPct(phbsSum.berPhbsCount, phbsSum.totalEvaluated)
+    },
+    {
+      Kategori_Klasifikasi_Permenkes_2269_2011: "Rumah Tangga Belum Ber-PHBS (< 100% Indikator Berlaku)",
+      Jumlah_RUTA: phbsSum.belumPhbsCount,
+      Total_RUTA_Dinilai: phbsSum.totalEvaluated,
+      Persentase: fmtPct(phbsSum.belumPhbsCount, phbsSum.totalEvaluated)
+    },
+    {
+      Kategori_Klasifikasi_Permenkes_2269_2011: "Total Keseluruhan RUTA Dinilai",
+      Jumlah_RUTA: phbsSum.totalEvaluated,
+      Total_RUTA_Dinilai: phbsSum.totalEvaluated,
+      Persentase: "100,0%"
+    }
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summarySheet), "1_Status_BerPHBS");
+
+  // Sheet 2: Rekap 10 Indikator PHBS
+  const indRows = phbsSum.indicators.map((p, idx) => ({
+    No: idx + 1,
+    Kode: p.code,
+    Indikator_PHBS_Rumah_Tangga: p.label,
+    Sasaran_Valid_N: p.validN,
+    Memenuhi_Ya_n: p.yaCount,
+    Tidak_Memenuhi: p.tidakCount,
+    NA_Tidak_Berlaku: p.hasNA ? p.naCount : "-",
+    Persentase: fmtPct(p.yaCount, p.validN)
+  }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(indRows), "2_Rekap_10_Indikator");
+
+  // Sheet 3: Rincian Klasifikasi per KK / RUTA (untuk intervensi lapangan)
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(phbsSum.rutaDetails), "3_Rincian_per_RUTA");
+
+  XLSX.writeFile(wb, `Rekap_10_Indikator_PHBS_${scope}.xlsx`);
 }
 
 function downloadBlob(content, filename, mime) {
@@ -1292,10 +1476,21 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("filterDesa").addEventListener("change", renderDashboard);
   document.getElementById("filterCleanMode").addEventListener("change", renderDashboard);
 
-  // Audit Filters
+  // Audit Filters & Per-Table Download Buttons
   document.getElementById("filterAuditType").addEventListener("change", () => filterAndRenderAuditRows(getFilteredData().audits));
   document.getElementById("searchAuditInput").addEventListener("input", () => filterAndRenderAuditRows(getFilteredData().audits));
   document.getElementById("btnDownloadAuditTab").addEventListener("click", () => exportFullExcel(true));
+
+  const bindDownload = (id, fn) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("click", fn);
+  };
+  bindDownload("btnDownloadRekapPkm", () => exportHtmlTableToExcel("#tblRekapPkm", "Rekap_Puskesmas", "Rekap_Capaian_Puskesmas_SADAR"));
+  bindDownload("btnDownloadIndRuta", () => exportHtmlTableToExcel("#tblIndikatorRuta", "Indikator_RUTA", "Indikator_Kesehatan_Keluarga_SADAR"));
+  bindDownload("btnDownloadPhbs", exportPhbsExcel);
+  bindDownload("btnDownloadSiklus", () => exportHtmlTableToExcel("#tblIndikatorSiklus", "Indikator_Siklus_Hidup", "Indikator_Siklus_Hidup_SADAR"));
+  bindDownload("btnDownloadDusun", () => exportHtmlTableToExcel("#tblDusun", "Sebaran_Dusun", "Sebaran_Desa_Dusun_SADAR"));
+  bindDownload("btnDownloadKader", () => exportHtmlTableToExcel("#tblKader", "Kontribusi_Kader", "Kontribusi_Petugas_Kader_SADAR"));
 
   // Export Dropdown
   const expDrop = document.getElementById("exportDropdown");
