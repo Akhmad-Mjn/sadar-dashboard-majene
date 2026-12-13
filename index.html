@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PETA SEHAT (SADAR Pro) — Dashboard Agregasi & Audit Kab. Majene</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Libraries via CDN for client-side CSV, Excel (.xlsx), and Charts -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- Top Institutional Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">DINKES MAJENE</div>
+        <div>
+          <h1>PETA SEHAT &bull; Dashboard SADAR Pro</h1>
+          <p>Sistem Agregasi, Pemetaan Wilayah 11 Puskesmas &amp; Audit Kualitas Data Kabupaten Majene</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btnOpenUpload" class="btn btn-primary">+ Unggah File (.sadar / .csv)</button>
+        <div class="dropdown">
+          <button class="btn btn-outline" id="btnExportMenu">Ekspor Data &amp; Laporan &#9662;</button>
+          <div class="dropdown-content" id="exportDropdown">
+            <button id="btnExportExcelFull">Laporan Lengkap &amp; Audit (.xlsx)</button>
+            <button id="btnExportAuditOnly">Log Audit Anomali Saja (.xlsx)</button>
+            <hr />
+            <button id="btnExportCsvRuta">Master CSV RUTA Gabungan (.csv)</button>
+            <button id="btnExportCsvInd">Master CSV Individu Gabungan (.csv)</button>
+            <button id="btnExportSadarJson">Master Backup Kabupaten (.sadar)</button>
+          </div>
+        </div>
+        <button id="btnResetDb" class="btn btn-danger-ghost" title="Kosongkan database lokal browser">Reset Data</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Global Filter & Scope Bar -->
+  <section class="filter-bar">
+    <div class="filter-inner">
+      <div class="filter-group">
+        <label for="filterPkm">Cakupan Wilayah Puskesmas:</label>
+        <select id="filterPkm">
+          <option value="ALL">Semua Puskesmas (Kabupaten Majene)</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="filterDesa">Desa / Kelurahan:</label>
+        <select id="filterDesa">
+          <option value="ALL">Semua Desa / Kelurahan</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="filterCleanMode">Mode Analisis:</label>
+        <select id="filterCleanMode">
+          <option value="ALL">Semua Data Terinput (Raw Deduplicated)</option>
+          <option value="CLEAN_ONLY">Hanya Data Bersih (Tanpa Duplikat RUTA)</option>
+        </select>
+      </div>
+      <div class="status-pill" id="dbStatusPill">
+        <span class="dot"></span>
+        <span id="dbStatusText">Memuat penyimpanan lokal...</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Upload Dropzone Panel (Collapsible) -->
+  <section id="uploadPanel" class="upload-panel hidden">
+    <div class="upload-card">
+      <div class="upload-header">
+        <div>
+          <h3>Unggah &amp; Gabungkan Data SADAR Pro (Multi-File)</h3>
+          <p>Mendukung unggah banyak file sekaligus: <strong>.sadar</strong> (backup JSON/CSV aplikasi) maupun <strong>.csv</strong> (ekspor RUTA &amp; Individu) dari seluruh Puskesmas.</p>
+        </div>
+        <button id="btnCloseUpload" class="btn-icon" title="Tutup">&times;</button>
+      </div>
+      <div class="upload-controls">
+        <div class="form-inline">
+          <label for="uploadPkmOverride">Override Puskesmas (Opsional):</label>
+          <select id="uploadPkmOverride">
+            <option value="AUTO">Deteksi Otomatis dari Nama Desa / Kode KK (Disarankan)</option>
+          </select>
+        </div>
+      </div>
+      <div id="dropZone" class="dropzone">
+        <div class="dropzone-icon">&#128194;</div>
+        <p class="dropzone-title">Seret &amp; lepas file <code>.sadar</code> atau <code>.csv</code> di sini, atau klik untuk memilih file</p>
+        <p class="dropzone-sub">Sistem otomatis mengenali tabel RUTA vs Individu, menghapus duplikasi identik, dan memetakan ke 11 Puskesmas.</p>
+        <input type="file" id="fileInput" multiple accept=".csv,.sadar,.json,.txt" hidden />
+      </div>
+      <div id="uploadLog" class="upload-log"></div>
+    </div>
+  </section>
+
+  <!-- Main Navigation Tabs -->
+  <nav class="tabs-nav">
+    <div class="tabs-inner">
+      <button class="tab-btn active" data-tab="tab-overview">1. Ringkasan &amp; Komparasi PKM</button>
+      <button class="tab-btn" data-tab="tab-indikator">2. Indikator Keluarga &amp; Siklus Hidup</button>
+      <button class="tab-btn" data-tab="tab-wilayah">3. Sebaran Dusun &amp; Kader</button>
+      <button class="tab-btn" data-tab="tab-audit">4. Audit Kualitas Data <span id="badgeAuditCount" class="badge-count">0</span></button>
+      <button class="tab-btn" data-tab="tab-master">5. Pengaturan Wilayah &amp; Sasaran</button>
+    </div>
+  </nav>
+
+  <!-- Main Content Container -->
+  <main class="container">
+    <!-- Empty State Banner -->
+    <div id="emptyStateBox" class="empty-state">
+      <div class="empty-icon">&#128202;</div>
+      <h2>Belum Ada Data Survei yang Diunggah</h2>
+      <p>Silakan klik tombol <strong>"+ Unggah File (.sadar / .csv)"</strong> di pojok kanan atas untuk memasukkan file backup <code>.sadar</code> atau <code>.csv</code> dari Puskesmas. Pastikan juga Anda telah mengimpor matriks wilayah kerja resmi pada tab <strong>5. Pengaturan Wilayah &amp; Sasaran</strong>.</p>
+      <div class="empty-actions">
+        <button id="btnEmptyUpload" class="btn btn-primary">Unggah File Data Sekarang</button>
+        <button id="btnEmptyGoMaster" class="btn btn-outline">Impor Matriks Wilayah Excel (.xlsx)</button>
+      </div>
+    </div>
+
+    <!-- TAB 1: RINGKASAN & KOMPARASI PKM -->
+    <div id="tab-overview" class="tab-pane active">
+      <div class="kpi-grid">
+        <div class="kpi-card accent-navy">
+          <span class="kpi-label">Total RUTA Terinput</span>
+          <div class="kpi-value" id="kpiTotalRuta">0</div>
+          <span class="kpi-sub" id="kpiSubRuta">0 ID RUTA unik &bull; Target: -</span>
+        </div>
+        <div class="kpi-card accent-teal">
+          <span class="kpi-label">Total Individu Terinput</span>
+          <div class="kpi-value" id="kpiTotalInd">0</div>
+          <span class="kpi-sub" id="kpiSubInd">0 ART tercatat di Form RUTA</span>
+        </div>
+        <div class="kpi-card accent-emerald">
+          <span class="kpi-label">Kepesertaan JKN Individu</span>
+          <div class="kpi-value" id="kpiJknPct">0%</div>
+          <span class="kpi-sub" id="kpiJknSub">0 dari 0 jiwa ber-JKN</span>
+        </div>
+        <div class="kpi-card accent-amber">
+          <span class="kpi-label">RUTA Bebas Asap Rokok</span>
+          <div class="kpi-value" id="kpiRokokPct">0%</div>
+          <span class="kpi-sub" id="kpiRokokSub">0 dari 0 RUTA bebas asap rokok</span>
+        </div>
+        <div class="kpi-card accent-blue">
+          <span class="kpi-label">Ketersediaan Sarana CTPS</span>
+          <div class="kpi-value" id="kpiCtpsPct">0%</div>
+          <span class="kpi-sub" id="kpiCtpsSub">0 dari 0 RUTA tersedia CTPS</span>
+        </div>
+        <div class="kpi-card accent-red">
+          <span class="kpi-label">Temuan Audit Anomali</span>
+          <div class="kpi-value" id="kpiAuditTotal">0</div>
+          <span class="kpi-sub" id="kpiAuditSub">0 Individu orphan &bull; 0 ID ganda</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h3>Volume Entri RUTA &amp; Individu per Wilayah</h3>
+            <span class="card-hint" id="chartVolSubtitle">Perbandingan antar Puskesmas / Desa</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chartVolumeWilayah"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>Capaian Indikator Kunci Kesehatan Keluarga (%)</h3>
+            <span class="card-hint">Persentase terhadap total sasaran terdata</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chartIndikatorUtama"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt-20">
+        <div class="card-header">
+          <h3>Rekapitulasi &amp; Perbandingan Capaian Lintas Puskesmas</h3>
+          <span class="card-hint">Otomatis terpetakan berdasarkan Master Wilayah Desa/Kelurahan</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="tblRekapPkm">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Nama Puskesmas</th>
+                <th>Kecamatan</th>
+                <th class="num">RUTA</th>
+                <th class="num">RUTA Unik</th>
+                <th class="num">Target RUTA</th>
+                <th class="num">% Cap. RUTA</th>
+                <th class="num">ART (Form)</th>
+                <th class="num">Individu</th>
+                <th class="num">Orphan</th>
+                <th class="num">% JKN</th>
+                <th class="num">% Bebas Rokok</th>
+                <th class="num">% CTPS</th>
+                <th class="num">Temuan Audit</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: INDIKATOR KELUARGA & SIKLUS HIDUP -->
+    <div id="tab-indikator" class="tab-pane">
+      <div class="card">
+        <div class="card-header">
+          <h3>A. Indikator Kesehatan Keluarga, Lingkungan &amp; PHBS (Basis RUTA)</h3>
+          <span class="card-hint" id="lblScopeIndRpw">Cakupan aktif</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="tblIndikatorRuta">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Domain</th>
+                <th>Indikator Kesehatan Keluarga</th>
+                <th class="num">Sasaran (N)</th>
+                <th class="num">Capaian (n)</th>
+                <th class="num">Persentase</th>
+                <th>Rincian Distribusi Jawaban</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card mt-20">
+        <div class="card-header">
+          <h3>B. Indikator Kesehatan Siklus Hidup Individu (Modul C–D, E, F, dan G–H)</h3>
+          <span class="card-hint">Agregasi otomatis berdasarkan modul sasaran terisi</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="tblIndikatorSiklus">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Kelompok Siklus Hidup</th>
+                <th>Indikator Kunci</th>
+                <th class="num">Sasaran (N)</th>
+                <th class="num">Capaian (n)</th>
+                <th class="num">Persentase</th>
+                <th>Catatan &amp; Rincian Temuan</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: SEBARAN DUSUN & KADER -->
+    <div id="tab-wilayah" class="tab-pane">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h3>Sebaran Data per Desa/Kelurahan &amp; Dusun/Lingkungan</h3>
+            <span class="card-hint">Ejaan dusun otomatis diseragamkan</span>
+          </div>
+          <div class="table-responsive max-h-500">
+            <table class="data-table" id="tblDusun">
+              <thead>
+                <tr>
+                  <th>Puskesmas</th>
+                  <th>Desa / Kelurahan</th>
+                  <th>Dusun / Lingkungan</th>
+                  <th class="num">RUTA</th>
+                  <th class="num">ART Form</th>
+                  <th class="num">Individu</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Kontribusi Input &amp; Kualitas Data per Petugas / Kader</h3>
+            <span class="card-hint">Urut berdasarkan jumlah RUTA diinput</span>
+          </div>
+          <div class="table-responsive max-h-500">
+            <table class="data-table" id="tblKader">
+              <thead>
+                <tr>
+                  <th>Nama Petugas / Kader</th>
+                  <th>Puskesmas</th>
+                  <th class="num">RUTA</th>
+                  <th class="num">Individu</th>
+                  <th class="num">Rasio Ind/KK</th>
+                  <th class="num">Temuan Audit</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: AUDIT KUALITAS DATA -->
+    <div id="tab-audit" class="tab-pane">
+      <div class="audit-summary-strip" id="auditSummaryStrip"></div>
+
+      <div class="card mt-20">
+        <div class="card-header">
+          <h3>Log Rinci Temuan Anomali &amp; Kualitas Data untuk Verifikasi Lapangan</h3>
+          <div class="inline-filters">
+            <select id="filterAuditType">
+              <option value="ALL">Semua Kategori Anomali</option>
+            </select>
+            <input type="text" id="searchAuditInput" placeholder="Cari No. KK, Nama, ID, atau Kader..." />
+            <button id="btnDownloadAuditTab" class="btn btn-primary btn-sm">Unduh Log Audit (.xlsx)</button>
+          </div>
+        </div>
+        <div class="table-responsive max-h-550">
+          <table class="data-table" id="tblAuditLog">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Prioritas</th>
+                <th>Kategori Anomali</th>
+                <th>Puskesmas</th>
+                <th>Tabel</th>
+                <th>ID Responden</th>
+                <th>ID RUTA (No. KK)</th>
+                <th>Nama KK / Individu</th>
+                <th>Petugas Pendata</th>
+                <th>Rincian Temuan &amp; Tindak Lanjut</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: PENGATURAN WILAYAH & SASARAN -->
+    <div id="tab-master" class="tab-pane">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Master Referensi Wilayah Kerja 11 Puskesmas &amp; Target Sasaran</h3>
+            <p class="text-muted text-sm">Impor langsung file Excel <code>Matriks_Wilayah_Puskesmas_Majene_SADAR_2.xlsx</code> yang sudah Anda edit agar pemetaan Desa/Kelurahan ke Puskesmas 100% sesuai pembagian resmi Dinkes.</p>
+          </div>
+          <div class="inline-filters">
+            <label class="btn btn-primary btn-sm file-btn">
+              Impor Matriks Excel (.xlsx)
+              <input type="file" id="importMasterXlsx" accept=".xlsx,.xls" hidden />
+            </label>
+            <button id="btnExportMasterXlsx" class="btn btn-outline btn-sm">Ekspor Matriks (.xlsx)</button>
+            <button id="btnAddWilayahRow" class="btn btn-outline btn-sm">+ Tambah Baris Desa</button>
+          </div>
+        </div>
+
+        <div class="table-responsive max-h-550 mt-12">
+          <table class="data-table" id="tblMasterWilayah">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Kode Kec.</th>
+                <th>Kecamatan</th>
+                <th>Nama Puskesmas</th>
+                <th>Nama Desa / Kelurahan</th>
+                <th>Alias / Variasi Ejaan (Pisah Koma)</th>
+                <th class="num">Target RUTA</th>
+                <th class="num">Target Individu</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>Dashboard Agregasi &amp; Audit Data Survei PETA SEHAT (SADAR Pro) &bull; Bidang Pelayanan dan Sumber Daya Kesehatan (SDK), Dinas Kesehatan Kabupaten Majene &bull; Berjalan 100% Lokal di Browser (Aman &amp; Tanpa Server Eksternal)</p>
+  </footer>
+
+  <script src="wilayah-data.js"></script>
+  <script src="audit-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
