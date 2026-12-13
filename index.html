@@ -178,8 +178,11 @@
 
       <div class="card mt-20">
         <div class="card-header">
-          <h3>Rekapitulasi &amp; Perbandingan Capaian Lintas Puskesmas</h3>
-          <span class="card-hint">Otomatis terpetakan berdasarkan Master Wilayah Desa/Kelurahan</span>
+          <div>
+            <h3>Rekapitulasi &amp; Perbandingan Capaian Lintas Puskesmas</h3>
+            <span class="card-hint">Otomatis terpetakan berdasarkan Master Wilayah Desa/Kelurahan</span>
+          </div>
+          <button id="btnDownloadRekapPkm" class="btn btn-outline btn-sm">&#11015; Unduh Tabel (.xlsx)</button>
         </div>
         <div class="table-responsive">
           <table class="data-table" id="tblRekapPkm">
@@ -211,8 +214,11 @@
     <div id="tab-indikator" class="tab-pane">
       <div class="card">
         <div class="card-header">
-          <h3>A. Indikator Kesehatan Keluarga, Lingkungan &amp; PHBS (Basis RUTA)</h3>
-          <span class="card-hint" id="lblScopeIndRpw">Cakupan aktif</span>
+          <div>
+            <h3>A. Indikator Kesehatan Keluarga &amp; Lingkungan (Basis RUTA)</h3>
+            <span class="card-hint" id="lblScopeIndRpw">Cakupan aktif</span>
+          </div>
+          <button id="btnDownloadIndRuta" class="btn btn-outline btn-sm">&#11015; Unduh Tabel (.xlsx)</button>
         </div>
         <div class="table-responsive">
           <table class="data-table" id="tblIndikatorRuta">
@@ -235,9 +241,13 @@
 
       <div class="card mt-20" id="cardIndikatorPhbs">
         <div class="card-header">
-          <h3>B. Rekapitulasi 10 Indikator PHBS Tatanan Rumah Tangga (PHBS 1 – PHBS 10)</h3>
-          <span class="card-hint">Untuk PHBS 1–3, sasaran valid (N) otomatis mengecualikan responden N/A</span>
+          <div>
+            <h3>B. Rekapitulasi 10 Indikator PHBS Tatanan Rumah Tangga (Permenkes No. 2269/Menkes/Per/XI/2011)</h3>
+            <span class="card-hint">Sasaran valid (N) pada PHBS 1–3 mengecualikan N/A. RUTA dikategorikan <strong>Ber-PHBS</strong> jika memenuhi 100% indikator yang berlaku pada RUTA tersebut.</span>
+          </div>
+          <button id="btnDownloadPhbs" class="btn btn-primary btn-sm">&#11015; Unduh Rekap PHBS (.xlsx)</button>
         </div>
+        <div id="phbsSummaryBanner" class="kpi-grid" style="margin-bottom: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));"></div>
         <div class="table-responsive">
           <table class="data-table" id="tblIndikatorPhbs">
             <thead>
@@ -259,8 +269,11 @@
 
       <div class="card mt-20">
         <div class="card-header">
-          <h3>C. Indikator Kesehatan Siklus Hidup Individu (Modul C–D, E, F, dan G–H)</h3>
-          <span class="card-hint">Agregasi otomatis berdasarkan modul sasaran terisi</span>
+          <div>
+            <h3>C. Indikator Kesehatan Siklus Hidup Individu (Modul C–D, E, F, dan G–H)</h3>
+            <span class="card-hint">Agregasi otomatis berdasarkan modul sasaran terisi</span>
+          </div>
+          <button id="btnDownloadSiklus" class="btn btn-outline btn-sm">&#11015; Unduh Tabel (.xlsx)</button>
         </div>
         <div class="table-responsive">
           <table class="data-table" id="tblIndikatorSiklus">
@@ -286,8 +299,11 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-header">
-            <h3>Sebaran Data per Desa/Kelurahan &amp; Dusun/Lingkungan</h3>
-            <span class="card-hint">Ejaan dusun otomatis diseragamkan</span>
+            <div>
+              <h3>Sebaran Data per Desa/Kelurahan &amp; Dusun/Lingkungan</h3>
+              <span class="card-hint">Ejaan dusun otomatis diseragamkan</span>
+            </div>
+            <button id="btnDownloadDusun" class="btn btn-outline btn-sm">&#11015; Unduh (.xlsx)</button>
           </div>
           <div class="table-responsive max-h-500">
             <table class="data-table" id="tblDusun">
@@ -308,8 +324,11 @@
 
         <div class="card">
           <div class="card-header">
-            <h3>Kontribusi Input &amp; Kualitas Data per Petugas / Kader</h3>
-            <span class="card-hint">Urut berdasarkan jumlah RUTA diinput</span>
+            <div>
+              <h3>Kontribusi Input &amp; Kualitas Data per Petugas / Kader</h3>
+              <span class="card-hint">Urut berdasarkan jumlah RUTA diinput</span>
+            </div>
+            <button id="btnDownloadKader" class="btn btn-outline btn-sm">&#11015; Unduh (.xlsx)</button>
           </div>
           <div class="table-responsive max-h-500">
             <table class="data-table" id="tblKader">
