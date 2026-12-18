@@ -750,6 +750,7 @@ function renderDashboard() {
   renderTab3DusunKader(rutas, inds, audits);
   renderTab4Audit(audits);
   renderTab5MasterWilayah();
+  if (typeof renderTabDeskripsi === 'function') renderTabDeskripsi();
 }
 
 function renderTab1TablesAndCharts(rutas, inds, audits, pkmVal) {
@@ -1585,11 +1586,453 @@ function exportMasterWilayahExcel() {
   XLSX.writeFile(wb, "Matriks_Wilayah_Puskesmas_Majene_SADAR_Updated.xlsx");
 }
 
+
+// ============================================================================
+// 5B. TAB KHUSUS: DESKRIPSI VARIABEL (NUMERIK / KATEGORIK) RUTA & INDIVIDU
+// ============================================================================
+const RUTA_VAR_LABELS = {
+  P_Pendata: "Petugas / Kader Pendata",
+  ID_Ruta: "ID RUTA / No. KK",
+  Kecamatan: "Kecamatan",
+  Desa_Kel: "Desa / Kelurahan",
+  Dusun_Ling: "Dusun / Lingkungan",
+  KK_Nama: "Nama Kepala Keluarga",
+  Jml_ART: "Jumlah Anggota Rumah Tangga (ART)",
+  B1: "B1 - Anggota Hipertensi Terdiagnosis",
+  B2: "B2 - Anggota Diabetes Terdiagnosis",
+  B3: "B3 - Anggota ODGJ",
+  B4: "B4 - Anggota Disabilitas",
+  B5: "B5 - Perilaku Merokok dalam Rumah",
+  B6: "B6 - Aktivitas Fisik Keluarga",
+  B7: "B7 - Konsumsi Buah & Sayur",
+  B8: "B8 - Gejala Batuk >= 2 Minggu (Suspek TB)",
+  B9: "B9 - Sumber Air Minum",
+  B10: "B10 - Akses Air Bersih Layak & Cukup",
+  B11: "B11 - Jamban Sehat / Bebas BABS",
+  B12: "B12 - Ketersediaan Sarana CTPS",
+  B13: "B13 - Pengelolaan Sampah",
+  B14: "B14 - Pengelolaan Limbah Cair (SPAL)",
+  B15: "B15 - Ventilasi Rumah",
+  B16: "B16 - Kepadatan Hunian",
+  B17: "B17 - Risiko Kesehatan Lainnya",
+  B17_Ket: "B17 - Keterangan Risiko Lain",
+  PHBS_1: "PHBS 1 - Persalinan Ditolong Nakes",
+  PHBS_2: "PHBS 2 - Pemberian ASI Eksklusif",
+  PHBS_3: "PHBS 3 - Menimbang Balita Setiap Bulan",
+  PHBS_4: "PHBS 4 - Menggunakan Air Bersih",
+  PHBS_5: "PHBS 5 - Cuci Tangan Air Mengalir & Sabun",
+  PHBS_6: "PHBS 6 - Menggunakan Jamban Sehat",
+  PHBS_7: "PHBS 7 - Memberantas Jentik Nyamuk",
+  PHBS_8: "PHBS 8 - Makan Buah & Sayur Setiap Hari",
+  PHBS_9: "PHBS 9 - Aktivitas Fisik Setiap Hari",
+  PHBS_10: "PHBS 10 - Tidak Merokok di Dalam Rumah"
+};
+
+const IND_VAR_LABELS = {
+  P_Pendata: "Petugas / Kader Pendata",
+  ID_Ruta: "ID RUTA / No. KK",
+  ART_Nama: "Nama Anggota Rumah Tangga",
+  ART_Hubungan: "Hubungan dengan KK",
+  ART_StatusKawin: "Status Perkawinan",
+  ART_UsiaKawin1: "Usia Perkawinan Pertama",
+  ART_JK: "Jenis Kelamin",
+  ART_Usia: "Usia (Tahun)",
+  ART_Pekerjaan: "Pekerjaan",
+  ART_Pendidikan: "Pendidikan Terakhir",
+  ART_Agama: "Agama",
+  ART_JKN: "Kepesertaan JKN / Asuransi",
+  ART_Faskes: "Faskes Terdaftar",
+  Modul_Kategori: "Kategori Modul Siklus Hidup",
+  E0_UsiaBulan: "E0 - Usia Balita (Bulan)",
+  E1: "E1 - Kepemilikan Buku KIA",
+  E3: "E3 - Status Imunisasi Dasar Lengkap",
+  E5: "E5 - Riwayat ASI Eksklusif",
+  F1_TB: "F1 - Tinggi Badan Remaja (cm)",
+  F1_BB: "F1 - Berat Badan Remaja (kg)",
+  F12_RokokVape: "F12 - Perilaku Merokok / Vape Remaja",
+  H1_Hipertensi: "H1 - Hipertensi Lansia",
+  H2_Diabetes: "H2 - Diabetes Melitus Lansia",
+  H3_ODGJ: "H3 - ODGJ Lansia"
+};
+
+const DESKRIPSI_EXCLUDE_KEYS = new Set([
+  "_Puskesmas", "_DesaBaku", "_DusunBaku", "_KaderBaku",
+  "_OverridePkm", "_SourceFile", "_AutoCorrectedDesaFrom", "_IsOrphan",
+  "ID_Responden", "ID_Ruta", "KK_Nama", "ART_Nama", "Timestamp", "Tanggal"
+]);
+
+function parseNumericStrict(raw) {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim().replace(/,/g, ".");
+  if (!s || /^[-.]$/.test(s)) return null;
+  // Tolak kode pilihan seperti "1=Ya", "2=Tidak" atau No. KK 16 digit
+  if (/[a-zA-Z=]/.test(s)) return null;
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  if (!Number.isFinite(n)) return null;
+  return n;
+}
+
+function computeVariableStats(records, varKey, labelMap, forceType = "AUTO") {
+  const nonEmpty = [];
+  let missingCount = 0;
+
+  records.forEach(r => {
+    const raw = r[varKey];
+    const str = raw === null || raw === undefined ? "" : String(raw).trim();
+    if (!str) {
+      missingCount++;
+    } else {
+      nonEmpty.push(str);
+    }
+  });
+
+  const validN = nonEmpty.length;
+  const totalN = records.length;
+  const missingPct = totalN > 0 ? (missingCount / totalN) * 100 : 0;
+
+  const numVals = [];
+  nonEmpty.forEach(v => {
+    const n = parseNumericStrict(v);
+    if (n !== null) numVals.push(n);
+  });
+
+  const numericRatio = validN > 0 ? numVals.length / validN : 0;
+  let varType = "KATEGORIK";
+  if (forceType === "NUMERIK") {
+    varType = "NUMERIK";
+  } else if (forceType === "KATEGORIK") {
+    varType = "KATEGORIK";
+  } else {
+    // Deteksi otomatis: numerik jika >= 85% nilai berupa angka murni & bukan biner/kode 1..2 saja
+    const uniqNums = new Set(numVals);
+    if (numericRatio >= 0.85 && validN > 0 && (uniqNums.size > 4 || /usia|umur|jml|jumlah|tb|bb|tinggi|berat|bulan/i.test(varKey))) {
+      varType = "NUMERIK";
+    }
+  }
+
+  const label = labelMap[varKey] || varKey;
+
+  if (varType === "NUMERIK" && numVals.length > 0) {
+    const sorted = [...numVals].sort((a, b) => a - b);
+    const n = sorted.length;
+    const sum = sorted.reduce((a, b) => a + b, 0);
+    const mean = sum / n;
+    const median = n % 2 === 1 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+    const min = sorted[0];
+    const max = sorted[n - 1];
+    const q1 = sorted[Math.floor((n - 1) * 0.25)];
+    const q3 = sorted[Math.floor((n - 1) * 0.75)];
+    const variance = n > 1 ? sorted.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / (n - 1) : 0;
+    const sd = Math.sqrt(variance);
+    return {
+      varKey, label, varType: "NUMERIK",
+      totalN, validN, missingCount, missingPct,
+      mean, sd, median, min, max, q1, q3,
+      categories: []
+    };
+  }
+
+  // Hitung distribusi frekuensi kategorik
+  const freqMap = new Map();
+  nonEmpty.forEach(v => {
+    freqMap.set(v, (freqMap.get(v) || 0) + 1);
+  });
+  const categories = Array.from(freqMap.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([val, count]) => ({
+      value: val,
+      count,
+      pct: validN > 0 ? (count / validN) * 100 : 0
+    }));
+
+  return {
+    varKey, label, varType: "KATEGORIK",
+    totalN, validN, missingCount, missingPct,
+    categories
+  };
+}
+
+function getAllDeskripsiStats(source = "RUTA") {
+  const { rutas, inds } = getFilteredData();
+  const records = source === "INDIVIDU" ? inds : rutas;
+  const labelMap = source === "INDIVIDU" ? IND_VAR_LABELS : RUTA_VAR_LABELS;
+  const keySet = new Set();
+
+  records.forEach(r => {
+    Object.keys(r).forEach(k => {
+      if (!DESKRIPSI_EXCLUDE_KEYS.has(k) && !k.startsWith("_")) {
+        keySet.add(k);
+      }
+    });
+  });
+
+  const keys = Array.from(keySet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return keys.map(k => computeVariableStats(records, k, labelMap));
+}
+
+function ensureTabDeskripsiDOM() {
+  if (document.getElementById("tab-deskripsi")) return;
+
+  // 1. Tambahkan tombol tab pada .nav-tabs
+  const navTabs = document.querySelector(".nav-tabs");
+  if (navTabs) {
+    const btn = document.createElement("button");
+    btn.className = "tab-btn";
+    btn.dataset.tab = "tab-deskripsi";
+    btn.id = "btnTabDeskripsi";
+    btn.innerHTML = "&#128202; Deskripsi Variabel";
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      const pane = document.getElementById("tab-deskripsi");
+      if (pane) pane.classList.add("active");
+      renderTabDeskripsi();
+    });
+    const masterBtn = navTabs.querySelector('[data-tab="tab-master"]');
+    if (masterBtn) navTabs.insertBefore(btn, masterBtn);
+    else navTabs.appendChild(btn);
+  }
+
+  // 2. Tambahkan container tab-pane
+  const tabMaster = document.getElementById("tab-master");
+  const parent = tabMaster ? tabMaster.parentElement : document.querySelector("main") || document.body;
+  const pane = document.createElement("section");
+  pane.id = "tab-deskripsi";
+  pane.className = "tab-pane";
+  pane.innerHTML = `
+    <div class="card">
+      <div class="card-header" style="flex-wrap:wrap; gap:12px;">
+        <div>
+          <h3>Deskripsi Statistik per Pertanyaan Kuesioner (Numerik &amp; Kategorik)</h3>
+          <span class="card-hint">Menampilkan jumlah valid (n), missing, Mean / SD / Median / Min–Max untuk variabel numerik, serta distribusi frekuensi (n &amp; %) untuk variabel kategorik sesuai filter wilayah aktif.</span>
+        </div>
+        <button id="btnDownloadDeskripsi" class="btn btn-primary btn-sm">&#11015; Unduh Deskripsi (.xlsx)</button>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:16px;">
+        <select id="deskSourceSelect" class="tbl-input" style="max-width:220px;">
+          <option value="RUTA">Tabel RUTA (Rumah Tangga)</option>
+          <option value="INDIVIDU">Tabel Individu (ART / Siklus Hidup)</option>
+        </select>
+        <select id="deskTypeFilter" class="tbl-input" style="max-width:200px;">
+          <option value="ALL">Semua Tipe (Numerik &amp; Kategorik)</option>
+          <option value="NUMERIK">Hanya Variabel Numerik</option>
+          <option value="KATEGORIK">Hanya Variabel Kategorik</option>
+        </select>
+        <input id="deskSearchInput" class="tbl-input" type="text" placeholder="Cari kode/nama pertanyaan (misal: Usia, PHBS, B5)..." style="flex:1; min-width:220px;" />
+      </div>
+      <div id="deskSummaryGrid" class="kpi-grid" style="margin-bottom:18px; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));"></div>
+
+      <div id="deskNumericSection" class="mb-20">
+        <h4 style="margin:0 0 10px 0; color:var(--navy, #1e3a5f);">A. Variabel Numerik (Statistik Deskriptif)</h4>
+        <div class="table-responsive">
+          <table class="data-table" id="tblDeskNumerik">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Kode</th>
+                <th>Nama Pertanyaan / Variabel</th>
+                <th class="num">Valid (n)</th>
+                <th class="num">Missing</th>
+                <th class="num">Mean</th>
+                <th class="num">SD</th>
+                <th class="num">Median</th>
+                <th class="num">Min</th>
+                <th class="num">Max</th>
+                <th class="num">Q1 – Q3</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="deskCatSection" style="margin-top:24px;">
+        <h4 style="margin:0 0 10px 0; color:var(--navy, #1e3a5f);">B. Variabel Kategorik (Distribusi Frekuensi &amp; Persentase)</h4>
+        <div id="deskCatContainer"></div>
+      </div>
+    </div>
+  `;
+
+  if (tabMaster) parent.insertBefore(pane, tabMaster);
+  else parent.appendChild(pane);
+
+  document.getElementById("deskSourceSelect").addEventListener("change", renderTabDeskripsi);
+  document.getElementById("deskTypeFilter").addEventListener("change", renderTabDeskripsi);
+  document.getElementById("deskSearchInput").addEventListener("input", renderTabDeskripsi);
+  document.getElementById("btnDownloadDeskripsi").addEventListener("click", exportDeskripsiExcel);
+}
+
+function renderTabDeskripsi() {
+  ensureTabDeskripsiDOM();
+  const pane = document.getElementById("tab-deskripsi");
+  if (!pane) return;
+
+  const source = document.getElementById("deskSourceSelect").value;
+  const typeFilter = document.getElementById("deskTypeFilter").value;
+  const q = document.getElementById("deskSearchInput").value.trim().toLowerCase();
+
+  const allStats = getAllDeskripsiStats(source);
+  const filtered = allStats.filter(s => {
+    if (typeFilter !== "ALL" && s.varType !== typeFilter) return false;
+    if (q && !`${s.varKey} ${s.label}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const numList = filtered.filter(s => s.varType === "NUMERIK");
+  const catList = filtered.filter(s => s.varType === "KATEGORIK");
+
+  // Summary KPI Strip
+  const totalRecs = source === "INDIVIDU" ? getFilteredData().inds.length : getFilteredData().rutas.length;
+  document.getElementById("deskSummaryGrid").innerHTML = `
+    <div class="kpi-card accent-navy" style="padding:12px 14px;">
+      <span class="kpi-label">Sumber Data Aktif</span>
+      <div class="kpi-value" style="font-size:20px;">${source}</div>
+      <span class="kpi-sub">${fmtNum(totalRecs)} baris sesuai filter</span>
+    </div>
+    <div class="kpi-card accent-teal" style="padding:12px 14px;">
+      <span class="kpi-label">Total Variabel Terdeteksi</span>
+      <div class="kpi-value" style="font-size:20px;">${fmtNum(filtered.length)}</div>
+      <span class="kpi-sub">Dari ${fmtNum(allStats.length)} kolom survei</span>
+    </div>
+    <div class="kpi-card accent-emerald" style="padding:12px 14px;">
+      <span class="kpi-label">Variabel Numerik</span>
+      <div class="kpi-value" style="font-size:20px;">${fmtNum(numList.length)}</div>
+      <span class="kpi-sub">Mean, SD, Median, Min–Max</span>
+    </div>
+    <div class="kpi-card accent-amber" style="padding:12px 14px;">
+      <span class="kpi-label">Variabel Kategorik</span>
+      <div class="kpi-value" style="font-size:20px;">${fmtNum(catList.length)}</div>
+      <span class="kpi-sub">Distribusi Frekuensi (n &amp; %)</span>
+    </div>
+  `;
+
+  // Render Numerik
+  const numSection = document.getElementById("deskNumericSection");
+  numSection.style.display = typeFilter === "KATEGORIK" ? "none" : "block";
+  const tbNum = document.querySelector("#tblDeskNumerik tbody");
+  if (numList.length === 0) {
+    tbNum.innerHTML = `<tr><td colspan="11" style="text-align:center; color:#64748b; padding:16px;">Tidak ada variabel numerik yang cocok dengan filter saat ini.</td></tr>`;
+  } else {
+    tbNum.innerHTML = numList.map((s, idx) => `
+      <tr>
+        <td>${idx + 1}</td>
+        <td><code>${s.varKey}</code></td>
+        <td><strong>${s.label}</strong></td>
+        <td class="num">${fmtNum(s.validN)}</td>
+        <td class="num">${fmtNum(s.missingCount)} (${s.missingPct.toFixed(1).replace(".", ",")}%)</td>
+        <td class="num">${s.mean.toFixed(2).replace(".", ",")}</td>
+        <td class="num">${s.sd.toFixed(2).replace(".", ",")}</td>
+        <td class="num">${s.median.toFixed(2).replace(".", ",")}</td>
+        <td class="num">${s.min.toLocaleString("id-ID")}</td>
+        <td class="num">${s.max.toLocaleString("id-ID")}</td>
+        <td class="num">${s.q1.toLocaleString("id-ID")} – ${s.q3.toLocaleString("id-ID")}</td>
+      </tr>
+    `).join("");
+  }
+
+  // Render Kategorik
+  const catSection = document.getElementById("deskCatSection");
+  catSection.style.display = typeFilter === "NUMERIK" ? "none" : "block";
+  const catContainer = document.getElementById("deskCatContainer");
+  if (catList.length === 0) {
+    catContainer.innerHTML = `<div style="text-align:center; color:#64748b; padding:16px;">Tidak ada variabel kategorik yang cocok dengan filter saat ini.</div>`;
+  } else {
+    catContainer.innerHTML = catList.slice(0, 60).map(s => {
+      const topCats = s.categories.slice(0, 12);
+      const moreCount = s.categories.length - topCats.length;
+      const rowsHtml = topCats.map(c => `
+        <tr>
+          <td>${c.value}</td>
+          <td class="num">${fmtNum(c.count)}</td>
+          <td class="num"><strong>${c.pct.toFixed(1).replace(".", ",")}%</strong></td>
+          <td style="width:160px;">
+            <div style="background:#e2e8f0; border-radius:4px; height:8px; overflow:hidden;">
+              <div style="background:#0d9488; height:100%; width:${Math.min(100, c.pct).toFixed(1)}%;"></div>
+            </div>
+          </td>
+        </tr>
+      `).join("");
+      const moreNote = moreCount > 0 ? `<div style="font-size:12px; color:#64748b; padding:6px 10px;">+ ${moreCount} kategori lainnya (termasuk lengkap pada unduhan Excel)</div>` : "";
+      return `
+        <div style="border:1px solid #e2e8f0; border-radius:8px; margin-bottom:14px; overflow:hidden;">
+          <div style="background:#f8fafc; padding:10px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; border-bottom:1px solid #e2e8f0;">
+            <div><code>${s.varKey}</code> &nbsp;<strong>${s.label}</strong></div>
+            <div style="font-size:12px; color:#475569;">Valid: <strong>${fmtNum(s.validN)}</strong> | Missing: <strong>${fmtNum(s.missingCount)}</strong> (${s.missingPct.toFixed(1).replace(".", ",")}%) | Kategori unik: <strong>${fmtNum(s.categories.length)}</strong></div>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table" style="margin:0;">
+              <thead>
+                <tr>
+                  <th>Kategori / Jawaban</th>
+                  <th class="num" style="width:110px;">Frekuensi (n)</th>
+                  <th class="num" style="width:110px;">Persen (%)</th>
+                  <th style="width:160px;">Proporsi</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+          ${moreNote}
+        </div>
+      `;
+    }).join("");
+  }
+}
+
+function exportDeskripsiExcel() {
+  const { pkmVal } = getFilteredData();
+  const scope = pkmVal === "ALL" ? "Kab_Majene" : pkmVal.replace(/\s+/g, "_");
+  const wb = XLSX.utils.book_new();
+
+  ["RUTA", "INDIVIDU"].forEach(src => {
+    const stats = getAllDeskripsiStats(src);
+    const numRows = stats.filter(s => s.varType === "NUMERIK").map((s, i) => ({
+      No: i + 1,
+      Kode_Variabel: s.varKey,
+      Label_Pertanyaan: s.label,
+      Total_N: s.totalN,
+      Valid_n: s.validN,
+      Missing: s.missingCount,
+      Missing_Pct: Number(s.missingPct.toFixed(1)),
+      Mean: Number(s.mean.toFixed(2)),
+      SD: Number(s.sd.toFixed(2)),
+      Median: Number(s.median.toFixed(2)),
+      Min: s.min,
+      Max: s.max,
+      Q1: s.q1,
+      Q3: s.q3
+    }));
+
+    const catRows = [];
+    stats.filter(s => s.varType === "KATEGORIK").forEach(s => {
+      s.categories.forEach(c => {
+        catRows.push({
+          Kode_Variabel: s.varKey,
+          Label_Pertanyaan: s.label,
+          Kategori_Jawaban: c.value,
+          Frekuensi_n: c.count,
+          Persen_Valid: Number(c.pct.toFixed(1)),
+          Total_Valid_n: s.validN,
+          Missing: s.missingCount
+        });
+      });
+    });
+
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(numRows.length ? numRows : [{ Info: "Tidak ada variabel numerik" }]), `${src}_Numerik`);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(catRows.length ? catRows : [{ Info: "Tidak ada variabel kategorik" }]), `${src}_Kategorik`);
+  });
+
+  XLSX.writeFile(wb, `Deskripsi_Variabel_SADAR_${scope}.xlsx`);
+}
+
 // ============================================================================
 // 6. INITIALIZATION & EVENT LISTENERS
 // ============================================================================
 document.addEventListener("DOMContentLoaded", async () => {
   await loadStateFromDB();
+  ensureTabDeskripsiDOM();
   relinkAndRefreshAll();
 
   // Tabs switching
