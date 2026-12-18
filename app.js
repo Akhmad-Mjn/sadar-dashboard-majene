@@ -1589,70 +1589,150 @@ function exportMasterWilayahExcel() {
 
 // ============================================================================
 // 5B. TAB KHUSUS: DESKRIPSI VARIABEL (NUMERIK / KATEGORIK) RUTA & INDIVIDU
+//     Termasuk pembagian Kelompok Sasaran (WUS, Bumil, Balita, Remaja, Lansia)
+//     dan teks lengkap pertanyaan kuesioner.
 // ============================================================================
 const RUTA_VAR_LABELS = {
-  P_Pendata: "Petugas / Kader Pendata",
-  ID_Ruta: "ID RUTA / No. KK",
-  Kecamatan: "Kecamatan",
-  Desa_Kel: "Desa / Kelurahan",
-  Dusun_Ling: "Dusun / Lingkungan",
-  KK_Nama: "Nama Kepala Keluarga",
-  Jml_ART: "Jumlah Anggota Rumah Tangga (ART)",
-  B1: "B1 - Anggota Hipertensi Terdiagnosis",
-  B2: "B2 - Anggota Diabetes Terdiagnosis",
-  B3: "B3 - Anggota ODGJ",
-  B4: "B4 - Anggota Disabilitas",
-  B5: "B5 - Perilaku Merokok dalam Rumah",
-  B6: "B6 - Aktivitas Fisik Keluarga",
-  B7: "B7 - Konsumsi Buah & Sayur",
-  B8: "B8 - Gejala Batuk >= 2 Minggu (Suspek TB)",
-  B9: "B9 - Sumber Air Minum",
-  B10: "B10 - Akses Air Bersih Layak & Cukup",
-  B11: "B11 - Jamban Sehat / Bebas BABS",
-  B12: "B12 - Ketersediaan Sarana CTPS",
-  B13: "B13 - Pengelolaan Sampah",
-  B14: "B14 - Pengelolaan Limbah Cair (SPAL)",
-  B15: "B15 - Ventilasi Rumah",
-  B16: "B16 - Kepadatan Hunian",
-  B17: "B17 - Risiko Kesehatan Lainnya",
-  B17_Ket: "B17 - Keterangan Risiko Lain",
-  PHBS_1: "PHBS 1 - Persalinan Ditolong Nakes",
-  PHBS_2: "PHBS 2 - Pemberian ASI Eksklusif",
-  PHBS_3: "PHBS 3 - Menimbang Balita Setiap Bulan",
-  PHBS_4: "PHBS 4 - Menggunakan Air Bersih",
-  PHBS_5: "PHBS 5 - Cuci Tangan Air Mengalir & Sabun",
-  PHBS_6: "PHBS 6 - Menggunakan Jamban Sehat",
-  PHBS_7: "PHBS 7 - Memberantas Jentik Nyamuk",
-  PHBS_8: "PHBS 8 - Makan Buah & Sayur Setiap Hari",
-  PHBS_9: "PHBS 9 - Aktivitas Fisik Setiap Hari",
-  PHBS_10: "PHBS 10 - Tidak Merokok di Dalam Rumah"
+  "P_Pendata": "Petugas Pendata",
+  "ID_Ruta": "Nomor Urut Keluarga / Kode Rumah Tangga",
+  "Kecamatan": "Nama Kecamatan",
+  "Desa_Kel": "Nama Desa / Kelurahan",
+  "Dusun_Ling": "Nama Dusun / Lingkungan",
+  "KK_Nama": "Nama Kepala Keluarga / Responden Utama",
+  "Jml_ART": "Jumlah Anggota Rumah Tangga (ART) dalam KK",
+  "B1": "B.1 Apakah ada Anggota Rumah Tangga (ART) yang terdiagnosa Hipertensi / Tekanan Darah Tinggi?",
+  "B2": "B.2 Apakah ada Anggota Rumah Tangga (ART) yang terdiagnosa Diabetes Melitus / Kencing Manis?",
+  "B3": "B.3 Apakah ada Anggota Rumah Tangga (ART) yang terdiagnosa Penderita Gangguan JIWA berat (ODGJ)?",
+  "B4": "B.4 Apakah ada Anggota Rumah Tangga (ART) penyandang DISABILITAS?",
+  "B5": "B.5 Apakah ada Anggota Rumah Tangga (ART) yang merokok (rokok konvensional / elektrik) di dalam rumah?",
+  "B6": "B.6 Seberapa sering keluarga mengonsumsi makanan tinggi gula, garam, atau lemak (gorengan/instan)?",
+  "B7": "B.7 Seberapa sering keluarga mengonsumsi buah dan sayur setiap hari?",
+  "B8": "B.8 Apakah ada Anggota Rumah Tangga (ART) yang mengalami batuk berdahak >2 minggu, sering demam malam, atau BB turun?",
+  "B9": "B.9 Apakah ada Anggota Rumah Tangga (ART) yang mengalami diare berulang atau muntaber dalam 1 bulan terakhir?",
+  "B10": "B.10 Apakah rumah memiliki akses Air Bersih yang cukup dan layak untuk kebutuhan sehari-hari?",
+  "B11": "B.11 Apakah keluarga memiliki dan menggunakan Jamban Sehat (WC dengan tangki septik)?",
+  "B12": "B.12 Apakah keluarga Memiliki dan Rutin Mencuci Tangan dengan Air Mengalir dan sabun?",
+  "B13": "B.13 Apakah di lingkungan rumah terdapat jentik nyamuk / genangan air yang tidak tertutup?",
+  "B14": "B.14 Bagaimana kondisi pencahayaan dan ventilasi udara di dalam rumah?",
+  "B15": "B.15 Status Kepemilikan Rumah Bangunan Tempat Tinggal?",
+  "B16": "B.16 Apakah Bapak/Ibu Pernah Mendapatkan Edukasi dari Kader Petugas Kesehatan Tentang Kesehatan Keluarga",
+  "B17": "B.17 Apakah Keluarga Pernah Mendapatkan Informasi Kesehatan Tentang Perilaku Hidup Bersih Sehat",
+  "B17_Ket": "B.17 (Jika YA) Darimana Sumber Informasi Kesehatan Didapatkan",
+  "PHBS_1": "Indikator PHBS 1: Persalinan ditolong oleh tenaga kesehatan (di faskes / nakes terlatih)",
+  "PHBS_2": "Indikator PHBS 2: Pemberian ASI Eksklusif (Bayi 0-6 bulan hanya diberi ASI)",
+  "PHBS_3": "Indikator PHBS 3: Menimbang balita setiap bulan secara rutin di Posyandu / Faskes",
+  "PHBS_4": "Indikator PHBS 4: Menggunakan air bersih untuk kebutuhan minum, memasak, mandi, mencuci",
+  "PHBS_5": "Indikator PHBS 5: Mencuci tangan dengan air mengalir dan sabun",
+  "PHBS_6": "Indikator PHBS 6: Menggunakan jamban sehat (leher angsa dengan tangki septik)",
+  "PHBS_7": "Indikator PHBS 7: Memberantas jentik nyamuk di rumah secara rutin seminggu sekali (3M Plus)",
+  "PHBS_8": "Indikator PHBS 8: Makan buah dan sayur setiap hari (minimal 3 porsi)",
+  "PHBS_9": "Indikator PHBS 9: Melakukan aktivitas fisik / olahraga setiap hari (minimal 30 menit)",
+  "PHBS_10": "Indikator PHBS 10: Tidak merokok di dalam rumah (tidak ada anggota keluarga/tamu merokok di dalam)"
 };
 
 const IND_VAR_LABELS = {
-  P_Pendata: "Petugas / Kader Pendata",
-  ID_Ruta: "ID RUTA / No. KK",
-  ART_Nama: "Nama Anggota Rumah Tangga",
-  ART_Hubungan: "Hubungan dengan KK",
-  ART_StatusKawin: "Status Perkawinan",
-  ART_UsiaKawin1: "Usia Perkawinan Pertama",
-  ART_JK: "Jenis Kelamin",
-  ART_Usia: "Usia (Tahun)",
-  ART_Pekerjaan: "Pekerjaan",
-  ART_Pendidikan: "Pendidikan Terakhir",
-  ART_Agama: "Agama",
-  ART_JKN: "Kepesertaan JKN / Asuransi",
-  ART_Faskes: "Faskes Terdaftar",
-  Modul_Kategori: "Kategori Modul Siklus Hidup",
-  E0_UsiaBulan: "E0 - Usia Balita (Bulan)",
-  E1: "E1 - Kepemilikan Buku KIA",
-  E3: "E3 - Status Imunisasi Dasar Lengkap",
-  E5: "E5 - Riwayat ASI Eksklusif",
-  F1_TB: "F1 - Tinggi Badan Remaja (cm)",
-  F1_BB: "F1 - Berat Badan Remaja (kg)",
-  F12_RokokVape: "F12 - Perilaku Merokok / Vape Remaja",
-  H1_Hipertensi: "H1 - Hipertensi Lansia",
-  H2_Diabetes: "H2 - Diabetes Melitus Lansia",
-  H3_ODGJ: "H3 - ODGJ Lansia"
+  "P_Pendata": "Petugas Pendata",
+  "ID_Ruta": "Nomor Urut Keluarga / Kode Rumah Tangga (Foreign Key)",
+  "ART_Nama": "Nama Anggota Rumah Tangga (ART)",
+  "ART_Hubungan": "A.1 Hubungan dengan kepala keluarga",
+  "ART_StatusKawin": "A.2 Status perkawinan",
+  "ART_UsiaKawin1": "A.3 Usia kawin pertama (Tahun)",
+  "ART_JK": "A.4 Jenis Kelamin",
+  "ART_Usia": "Usia ART dalam TAHUN (Isi 0 untuk bayi di bawah 1 tahun)",
+  "ART_Pekerjaan": "A.5 Jenis Pekerjaan",
+  "ART_Pendidikan": "A.6 Pendidikan Terakhir",
+  "ART_Agama": "A.7 Agama/kepercayaan yang dianut",
+  "ART_JKN": "A.9 Kepesertaan JKN / Asuransi lainnya",
+  "ART_Faskes": "A.10 Fasilitas Kesehatan Pertama yang dikunjungi jika sakit",
+  "Modul_Kategori": "Pilih Kategori / Modul Tambahan Spesifik untuk ART Ini",
+  "C1": "C.1 Terdapat Pasangan Usia Subur (PUS)",
+  "C2": "C.2 Usia Ibu Saat Ini (Tahun)",
+  "C3": "C.3 Apakah Responden sedang hamil saat ini atau tidak?",
+  "C4": "C.4 Saat ini menggunakan alat / obat / cara KB (kontrasepsi)?",
+  "C5": "C.5 Jenis alat / obat / cara KB yang dipakai saat ini atau terakhir dipakai",
+  "C6": "C.6 Alasan utama tidak pakai KB atau putus pakai KB",
+  "D1": "D.1 Apakah Ibu Memiliki Buku KIA?",
+  "D2": "D.2 Usia Ibu Pada Kehamilan Saat Ini (Tahun)",
+  "D3": "D.3 Usia Kehamilan Saat Ini (Minggu)",
+  "D4": "D.4 Usia Anak Terakhir (Tahun)",
+  "D5_L": "D.5 Jumlah anak lahir hidup - Laki-laki",
+  "D5_P": "D.5 Jumlah anak lahir hidup - Perempuan",
+  "D6_L": "D.6 Jumlah anak lahir mati - Laki-laki",
+  "D6_P": "D.6 Jumlah anak lahir mati - Perempuan",
+  "D7": "D.7 Penapisan Faktor 4 Terlalu",
+  "D8": "D.8 Fasilitas Kesehatan Pertama yang dikunjungi jika Ibu Melahirkan",
+  "D9": "D.9 Apakah Ibu Hamil Memiliki Riwayat Penyakit",
+  "D10": "D.10 Kunjungan Rumah / Pelayanan Kesehatan Oleh Petugas/Kader",
+  "D11": "D.11 Rutin Mengikuti Kelas Ibu Hamil (Min 4 kali)",
+  "D12": "D.12 Rutin Mengonsumsi Tablet Tambah Darah (TTD)",
+  "D13": "D.13 Mengetahui Tentang P4K (Persiapan Persalinan & Pencegahan Komplikasi)",
+  "D14": "D.14 Mengetahui Tentang IMD (Inisiasi Menyusu Dini)",
+  "D15": "D.15 Mengetahui Tanda-tanda bahaya kehamilan",
+  "D16": "D.16 Mengetahui Pentingnya ANC minimal 6x (2x oleh Dokter)",
+  "D17": "D.17 Mengetahui Pentingnya Pemenuhan gizi seimbang Ibu Hamil",
+  "D18": "D.18 Setelah Kehamilan Berencana Menggunakan KB",
+  "D19": "D.19 Jenis KB yang Akan Digunakan Setelah kehamilan",
+  "D20": "D.20 Alasan utama tidak pakai KB Setelah Kehamilan",
+  "D21": "D.21 Pernah Mendapatkan Informasi Kesehatan Tentang Ibu & Keluarga",
+  "D22": "D.22 (Jika YA) Darimana Sumber Informasi Kesehatan Didapatkan",
+  "E0_UsiaBulan": "E.0 Berapa usia aktual anak dalam satuan BULAN? (0-59)",
+  "E1": "E.1 Apakah Anak memiliki Buku KIA / KMS?",
+  "E2": "E.2 Apakah Ibu Mengerti / Paham Tentang Fungsi dan Manfaat Buku KIA / KMS?",
+  "E4": "E.4 Apakah Anak Mendapatkan ASI Eksklusif Pada Usia 0 - 6 Bulan?",
+  "E3": "E.3 Apakah Anak Mendapatkan Imunisasi Dasar Lengkap (IDL)?",
+  "E6": "E.6 Rutin Menimbang di Posyandu Setiap Bulan?",
+  "E6_Alasan": "E.6 (Jika Tidak Pernah) Alasan tidak menimbang di Posyandu",
+  "E13": "E.13 Mendapatkan obat cacing rutin tiap 6 bulan?",
+  "E5": "E.5 Mengonsumsi Protein Hewani Sehari Sebelum Wawancara?",
+  "E7": "E.7 Apakah Anak pernah mengalami Diare dalam 3 bulan terakhir?",
+  "E8": "E.8 Apakah Anak pernah Menderita ISPA / Batuk / Pilek / Pneumonia (3 bulan terakhir)?",
+  "E9": "E.9 Memiliki Riwayat Lahir Prematur atau BBLR (<2500 gram)?",
+  "E10": "E.10 Tempat Pengobatan Jika Balita Sakit (Diare/ISPA/Lainnya)",
+  "E11_Status": "E.11 Memiliki riwayat kelainan bawaan / alergi / penyakit kronis?",
+  "E11_Ket": "E.11 (Jika Ya) Sebutkan jenis kelainan / alergi / penyakit kronis",
+  "E12": "E.12 Menerima kapsul Vitamin A 2x dalam setahun (Februari & Agustus)?",
+  "E14": "E.14 Orang Tua Pernah Mendapatkan Edukasi Kesehatan Anak & Tumbuh Kembang",
+  "E15": "E.15 Pernah Mendapatkan Informasi Kesehatan Terkait Tumbuh Kembang Anak",
+  "E16": "E.16 (Jika YA) Darimana Sumber Informasi Kesehatan Didapatkan",
+  "F1_TB": "F.1 Tinggi Badan (Cm) [Remaja]",
+  "F1_BB": "F.1 Berat Badan (Kg) [Remaja]",
+  "F2_Makan": "F.2 Berapa kali makan makanan utama dalam sehari?",
+  "F3_SayurBuah": "F.3 Seberapa sering mengonsumsi buah dan sayur dalam seminggu?",
+  "F4_JunkFood": "F.4 Berapa kali mengonsumsi minuman manis / fast food dalam seminggu?",
+  "F5_Aktivitas": "F.5 Durasi melakukan aktivitas fisik ringan/olahraga dalam sehari",
+  "F6_Gejala": "F.6 Frekuensi pusing, cepat lelah, atau mata berkunang-kunang (1 bulan terakhir)",
+  "F7_NyeriHaid": "F.7 (Khusus Remaja Putri) Nyeri haid berlebihan hingga mengganggu aktivitas",
+  "F8_Tidur": "F.8 Rata-rata jam tidur di malam hari",
+  "F9_Cemas": "F.9 Seberapa sering merasa cemas, gelisah, atau sulit tidur (2 minggu terakhir)",
+  "F10_Minat": "F.10 Seberapa sering kehilangan minat atau kesenangan dalam melakukan aktivitas harian",
+  "F11_Curhat": "F.11 Apakah memiliki teman/keluarga tempat curhat saat ada masalah kesehatan?",
+  "F11_Ket": "F.11 (Ket) Jika YA, dengan siapa saudara curhat?",
+  "F12_RokokVape": "F.12 Aktif merokok / menggunakan rokok elektrik (vape)?",
+  "F13_Napza": "F.13 Mengonsumsi NAPZA dan obat-obatan lainnya?",
+  "F14_Medsos": "F.14 Durasi penggunaan media sosial / gadget di luar jam sekolah dalam sehari",
+  "F15_InfoKespro": "F.15 Pernah mendapatkan edukasi mengenai kesehatan reproduksi remaja?",
+  "F16_SumberKespro": "F.16 (Jika Pernah) Darimana sumber informasi kesehatan didapatkan?",
+  "G1_HubLansia": "G.1 Hubungan dengan Lansia",
+  "G3_PekerjaanLansia": "G.3 Jenis Pekerjaan Terakhir / Saat Ini",
+  "G4_PendidikanLansia": "G.4 Pendidikan Terakhir Lansia",
+  "G6_JKNLansia": "G.6 Kepesertaan JKN / Asuransi Lainnya Lansia",
+  "G7_FaskesLansia": "G.7 Fasilitas Kesehatan Pertama yang Dikunjungi Jika Sakit",
+  "H1_Hipertensi": "H.1 Riwayat Hipertensi / Tekanan Darah Tinggi [Lansia]",
+  "H2_Diabetes": "H.2 Riwayat Diabetes Melitus / Kencing Manis [Lansia]",
+  "H3_ODGJ": "H.3 Riwayat Gangguan Jiwa Berat (ODGJ) [Lansia]",
+  "H4_KronisLain": "H.4 Apakah memiliki riwayat penyakit kronis lainnya?",
+  "H4_Sebutkan": "H.4 (Ket) Sebutkan jenis penyakit kronis lainnya",
+  "H4_Status": "H.4 Status pengobatan penyakit kronis lainnya",
+  "H5_Mandiri": "H.5 Apakah dapat beraktivitas sehari-hari secara mandiri?",
+  "H6_Penglihatan": "H.6 Bagaimana kondisi pengelihatan lansia?",
+  "H7_Pendengaran": "H.7 Bagaimana kondisi pendengaran lansia?",
+  "H8_Jatuh": "H.8 Riwayat jatuh dalam 6 bulan terakhir",
+  "H9_BuahSayur": "H.9 Seberapa sering mengonsumsi buah dan sayur setiap hari?",
+  "H10_Batuk": "H.10 Mengalami batuk berdahak >2 minggu, sering demam malam, atau BB turun?",
+  "H11_Edukasi": "H.11 Pernah mendapatkan edukasi dari kader/petugas tentang kesehatan lansia",
+  "H12_Rujukan": "H.12 Pernah mendapatkan rujukan ke faskes/puskesmas dari petugas/kader",
+  "H13_InfoKeluarga": "H.13 Apakah keluarga pernah mendapatkan informasi kesehatan tentang kesehatan lansia",
+  "H14_SumberInfo": "H.14 (Jika YA) Darimana sumber informasi kesehatan didapatkan?"
 };
 
 const DESKRIPSI_EXCLUDE_KEYS = new Set([
@@ -1661,11 +1741,50 @@ const DESKRIPSI_EXCLUDE_KEYS = new Set([
   "ID_Responden", "ID_Ruta", "KK_Nama", "ART_Nama", "Timestamp", "Tanggal"
 ]);
 
+// Filter record Individu berdasarkan kelompok sasaran yang dipilih
+function filterIndividuByTarget(inds, targetGroup) {
+  if (!targetGroup || targetGroup === "IND_ALL") return inds;
+  if (targetGroup === "IND_UMUM") {
+    return inds.filter(i => cleanText(i.Modul_Kategori).startsWith("1="));
+  }
+  if (targetGroup === "IND_WUS") {
+    // WUS / PUS (Modul C-D) yang TIDAK sedang hamil
+    return inds.filter(i => cleanText(i.Modul_Kategori).startsWith("2=") && !cleanText(i.C3).startsWith("1="));
+  }
+  if (targetGroup === "IND_BUMIL") {
+    // Ibu Hamil: Modul C-D dengan jawaban C3 = 1=Ya
+    return inds.filter(i => cleanText(i.Modul_Kategori).startsWith("2=") && cleanText(i.C3).startsWith("1="));
+  }
+  if (targetGroup === "IND_BALITA") {
+    return inds.filter(i => cleanText(i.Modul_Kategori).startsWith("3="));
+  }
+  if (targetGroup === "IND_REMAJA") {
+    return inds.filter(i => cleanText(i.Modul_Kategori).startsWith("4="));
+  }
+  if (targetGroup === "IND_LANSIA") {
+    return inds.filter(i => cleanText(i.Modul_Kategori).startsWith("5="));
+  }
+  return inds;
+}
+
+// Filter kolom variabel yang relevan untuk setiap kelompok sasaran
+function isVarRelevantForTarget(varKey, targetGroup) {
+  if (targetGroup === "RUTA" || targetGroup === "IND_ALL") return true;
+  // Variabel demografi dasar selalu ditampilkan untuk semua kelompok
+  const isDemo = /^(P_Pendata|ART_|Modul_Kategori)/.test(varKey);
+  if (isDemo) return true;
+  if (targetGroup === "IND_UMUM") return false;
+  if (targetGroup === "IND_WUS" || targetGroup === "IND_BUMIL") return /^[CD]\d/.test(varKey);
+  if (targetGroup === "IND_BALITA") return /^E\d/.test(varKey);
+  if (targetGroup === "IND_REMAJA") return /^F\d/.test(varKey);
+  if (targetGroup === "IND_LANSIA") return /^[GH]\d/.test(varKey);
+  return true;
+}
+
 function parseNumericStrict(raw) {
   if (raw === null || raw === undefined) return null;
   const s = String(raw).trim().replace(/,/g, ".");
   if (!s || /^[-.]$/.test(s)) return null;
-  // Tolak kode pilihan seperti "1=Ya", "2=Tidak" atau No. KK 16 digit
   if (/[a-zA-Z=]/.test(s)) return null;
   if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
   const n = Number(s);
@@ -1704,7 +1823,6 @@ function computeVariableStats(records, varKey, labelMap, forceType = "AUTO") {
   } else if (forceType === "KATEGORIK") {
     varType = "KATEGORIK";
   } else {
-    // Deteksi otomatis: numerik jika >= 85% nilai berupa angka murni & bukan biner/kode 1..2 saja
     const uniqNums = new Set(numVals);
     if (numericRatio >= 0.85 && validN > 0 && (uniqNums.size > 4 || /usia|umur|jml|jumlah|tb|bb|tinggi|berat|bulan/i.test(varKey))) {
       varType = "NUMERIK";
@@ -1733,7 +1851,6 @@ function computeVariableStats(records, varKey, labelMap, forceType = "AUTO") {
     };
   }
 
-  // Hitung distribusi frekuensi kategorik
   const freqMap = new Map();
   nonEmpty.forEach(v => {
     freqMap.set(v, (freqMap.get(v) || 0) + 1);
@@ -1753,28 +1870,47 @@ function computeVariableStats(records, varKey, labelMap, forceType = "AUTO") {
   };
 }
 
-function getAllDeskripsiStats(source = "RUTA") {
+function getAllDeskripsiStats(targetGroup = "RUTA") {
   const { rutas, inds } = getFilteredData();
-  const records = source === "INDIVIDU" ? inds : rutas;
-  const labelMap = source === "INDIVIDU" ? IND_VAR_LABELS : RUTA_VAR_LABELS;
+  const isRuta = targetGroup === "RUTA";
+  const records = isRuta ? rutas : filterIndividuByTarget(inds, targetGroup);
+  const labelMap = isRuta ? RUTA_VAR_LABELS : IND_VAR_LABELS;
   const keySet = new Set();
 
   records.forEach(r => {
     Object.keys(r).forEach(k => {
-      if (!DESKRIPSI_EXCLUDE_KEYS.has(k) && !k.startsWith("_")) {
+      if (!DESKRIPSI_EXCLUDE_KEYS.has(k) && !k.startsWith("_") && isVarRelevantForTarget(k, targetGroup)) {
         keySet.add(k);
       }
     });
   });
 
+  // Urutkan sesuai urutan logis kuesioner (A, B, C, D, E, F, G, H, PHBS)
   const keys = Array.from(keySet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  return keys.map(k => computeVariableStats(records, k, labelMap));
+  return {
+    recordsCount: records.length,
+    stats: keys.map(k => computeVariableStats(records, k, labelMap))
+  };
+}
+
+function getTargetGroupLabel(val) {
+  const map = {
+    RUTA: "RUTA (Rumah Tangga)",
+    IND_ALL: "Individu — Semua Sasaran",
+    IND_UMUM: "Individu — ART Umum",
+    IND_WUS: "Individu — WUS / PUS (Tidak Hamil)",
+    IND_BUMIL: "Individu — Ibu Hamil (Bumil)",
+    IND_BALITA: "Individu — Anak Balita (0–5 Thn)",
+    IND_REMAJA: "Individu — Remaja (10–19 Thn)",
+    IND_LANSIA: "Individu — Lansia (60+ Thn)"
+  };
+  return map[val] || val;
 }
 
 function ensureTabDeskripsiDOM() {
   if (document.getElementById("tab-deskripsi")) return;
 
-  // 1. Tambahkan tombol tab pada .nav-tabs
+  // Mendukung .tabs-inner (index.html terbaru), .tabs-nav, maupun .nav-tabs
   const navTabs = document.querySelector(".tabs-inner") || document.querySelector(".tabs-nav") || document.querySelector(".nav-tabs");
   if (navTabs) {
     const btn = document.createElement("button");
@@ -1795,7 +1931,6 @@ function ensureTabDeskripsiDOM() {
     else navTabs.appendChild(btn);
   }
 
-  // 2. Tambahkan container tab-pane
   const tabMaster = document.getElementById("tab-master");
   const parent = tabMaster ? tabMaster.parentElement : document.querySelector("main") || document.body;
   const pane = document.createElement("section");
@@ -1806,21 +1941,31 @@ function ensureTabDeskripsiDOM() {
       <div class="card-header" style="flex-wrap:wrap; gap:12px;">
         <div>
           <h3>Deskripsi Statistik per Pertanyaan Kuesioner (Numerik &amp; Kategorik)</h3>
-          <span class="card-hint">Menampilkan jumlah valid (n), missing, Mean / SD / Median / Min–Max untuk variabel numerik, serta distribusi frekuensi (n &amp; %) untuk variabel kategorik sesuai filter wilayah aktif.</span>
+          <span class="card-hint">Menampilkan <strong>teks pertanyaan lengkap</strong>, jumlah valid (n), missing, Mean / SD / Median / Min–Max untuk numerik, serta distribusi frekuensi (n &amp; %) untuk kategorik. Kelompok Individu dapat dipilah per sasaran: WUS, Bumil, Balita, Remaja, dan Lansia.</span>
         </div>
         <button id="btnDownloadDeskripsi" class="btn btn-primary btn-sm">&#11015; Unduh Deskripsi (.xlsx)</button>
       </div>
       <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:16px;">
-        <select id="deskSourceSelect" class="tbl-input" style="max-width:220px;">
-          <option value="RUTA">Tabel RUTA (Rumah Tangga)</option>
-          <option value="INDIVIDU">Tabel Individu (ART / Siklus Hidup)</option>
+        <select id="deskSourceSelect" class="tbl-input" style="max-width:290px;">
+          <optgroup label="Rumah Tangga">
+            <option value="RUTA">RUTA (Rumah Tangga)</option>
+          </optgroup>
+          <optgroup label="Individu per Kelompok Sasaran">
+            <option value="IND_ALL">Individu — Semua Kelompok Sasaran</option>
+            <option value="IND_WUS">Individu — WUS / PUS (Tidak Hamil)</option>
+            <option value="IND_BUMIL">Individu — Ibu Hamil (Bumil)</option>
+            <option value="IND_BALITA">Individu — Anak Balita (0–5 Thn)</option>
+            <option value="IND_REMAJA">Individu — Remaja (10–19 Thn)</option>
+            <option value="IND_LANSIA">Individu — Lansia (60+ Thn)</option>
+            <option value="IND_UMUM">Individu — ART Umum</option>
+          </optgroup>
         </select>
-        <select id="deskTypeFilter" class="tbl-input" style="max-width:200px;">
+        <select id="deskTypeFilter" class="tbl-input" style="max-width:210px;">
           <option value="ALL">Semua Tipe (Numerik &amp; Kategorik)</option>
           <option value="NUMERIK">Hanya Variabel Numerik</option>
           <option value="KATEGORIK">Hanya Variabel Kategorik</option>
         </select>
-        <input id="deskSearchInput" class="tbl-input" type="text" placeholder="Cari kode/nama pertanyaan (misal: Usia, PHBS, B5)..." style="flex:1; min-width:220px;" />
+        <input id="deskSearchInput" class="tbl-input" type="text" placeholder="Cari pertanyaan / kode (misal: hipertensi, ASI, rokok, usia)..." style="flex:1; min-width:220px;" />
       </div>
       <div id="deskSummaryGrid" class="kpi-grid" style="margin-bottom:18px; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));"></div>
 
@@ -1832,7 +1977,7 @@ function ensureTabDeskripsiDOM() {
               <tr>
                 <th>No.</th>
                 <th>Kode</th>
-                <th>Nama Pertanyaan / Variabel</th>
+                <th>Pertanyaan Kuesioner</th>
                 <th class="num">Valid (n)</th>
                 <th class="num">Missing</th>
                 <th class="num">Mean</th>
@@ -1869,11 +2014,11 @@ function renderTabDeskripsi() {
   const pane = document.getElementById("tab-deskripsi");
   if (!pane) return;
 
-  const source = document.getElementById("deskSourceSelect").value;
+  const targetGroup = document.getElementById("deskSourceSelect").value;
   const typeFilter = document.getElementById("deskTypeFilter").value;
   const q = document.getElementById("deskSearchInput").value.trim().toLowerCase();
 
-  const allStats = getAllDeskripsiStats(source);
+  const { recordsCount, stats: allStats } = getAllDeskripsiStats(targetGroup);
   const filtered = allStats.filter(s => {
     if (typeFilter !== "ALL" && s.varType !== typeFilter) return false;
     if (q && !`${s.varKey} ${s.label}`.toLowerCase().includes(q)) return false;
@@ -1883,18 +2028,16 @@ function renderTabDeskripsi() {
   const numList = filtered.filter(s => s.varType === "NUMERIK");
   const catList = filtered.filter(s => s.varType === "KATEGORIK");
 
-  // Summary KPI Strip
-  const totalRecs = source === "INDIVIDU" ? getFilteredData().inds.length : getFilteredData().rutas.length;
   document.getElementById("deskSummaryGrid").innerHTML = `
     <div class="kpi-card accent-navy" style="padding:12px 14px;">
-      <span class="kpi-label">Sumber Data Aktif</span>
-      <div class="kpi-value" style="font-size:20px;">${source}</div>
-      <span class="kpi-sub">${fmtNum(totalRecs)} baris sesuai filter</span>
+      <span class="kpi-label">Kelompok Sasaran Aktif</span>
+      <div class="kpi-value" style="font-size:16px; line-height:1.3;">${getTargetGroupLabel(targetGroup)}</div>
+      <span class="kpi-sub">${fmtNum(recordsCount)} responden sesuai filter</span>
     </div>
     <div class="kpi-card accent-teal" style="padding:12px 14px;">
-      <span class="kpi-label">Total Variabel Terdeteksi</span>
+      <span class="kpi-label">Total Pertanyaan / Variabel</span>
       <div class="kpi-value" style="font-size:20px;">${fmtNum(filtered.length)}</div>
-      <span class="kpi-sub">Dari ${fmtNum(allStats.length)} kolom survei</span>
+      <span class="kpi-sub">Dari ${fmtNum(allStats.length)} kolom relevan</span>
     </div>
     <div class="kpi-card accent-emerald" style="padding:12px 14px;">
       <span class="kpi-label">Variabel Numerik</span>
@@ -1939,7 +2082,7 @@ function renderTabDeskripsi() {
   if (catList.length === 0) {
     catContainer.innerHTML = `<div style="text-align:center; color:#64748b; padding:16px;">Tidak ada variabel kategorik yang cocok dengan filter saat ini.</div>`;
   } else {
-    catContainer.innerHTML = catList.slice(0, 60).map(s => {
+    catContainer.innerHTML = catList.slice(0, 80).map(s => {
       const topCats = s.categories.slice(0, 12);
       const moreCount = s.categories.length - topCats.length;
       const rowsHtml = topCats.map(c => `
@@ -1983,48 +2126,49 @@ function renderTabDeskripsi() {
 
 function exportDeskripsiExcel() {
   const { pkmVal } = getFilteredData();
+  const targetGroup = document.getElementById("deskSourceSelect")?.value || "RUTA";
   const scope = pkmVal === "ALL" ? "Kab_Majene" : pkmVal.replace(/\s+/g, "_");
   const wb = XLSX.utils.book_new();
 
-  ["RUTA", "INDIVIDU"].forEach(src => {
-    const stats = getAllDeskripsiStats(src);
-    const numRows = stats.filter(s => s.varType === "NUMERIK").map((s, i) => ({
-      No: i + 1,
-      Kode_Variabel: s.varKey,
-      Label_Pertanyaan: s.label,
-      Total_N: s.totalN,
-      Valid_n: s.validN,
-      Missing: s.missingCount,
-      Missing_Pct: Number(s.missingPct.toFixed(1)),
-      Mean: Number(s.mean.toFixed(2)),
-      SD: Number(s.sd.toFixed(2)),
-      Median: Number(s.median.toFixed(2)),
-      Min: s.min,
-      Max: s.max,
-      Q1: s.q1,
-      Q3: s.q3
-    }));
+  const { stats } = getAllDeskripsiStats(targetGroup);
+  const numRows = stats.filter(s => s.varType === "NUMERIK").map((s, i) => ({
+    No: i + 1,
+    Kelompok_Sasaran: getTargetGroupLabel(targetGroup),
+    Kode_Variabel: s.varKey,
+    Pertanyaan_Kuesioner: s.label,
+    Total_N: s.totalN,
+    Valid_n: s.validN,
+    Missing: s.missingCount,
+    Missing_Pct: Number(s.missingPct.toFixed(1)),
+    Mean: Number(s.mean.toFixed(2)),
+    SD: Number(s.sd.toFixed(2)),
+    Median: Number(s.median.toFixed(2)),
+    Min: s.min,
+    Max: s.max,
+    Q1: s.q1,
+    Q3: s.q3
+  }));
 
-    const catRows = [];
-    stats.filter(s => s.varType === "KATEGORIK").forEach(s => {
-      s.categories.forEach(c => {
-        catRows.push({
-          Kode_Variabel: s.varKey,
-          Label_Pertanyaan: s.label,
-          Kategori_Jawaban: c.value,
-          Frekuensi_n: c.count,
-          Persen_Valid: Number(c.pct.toFixed(1)),
-          Total_Valid_n: s.validN,
-          Missing: s.missingCount
-        });
+  const catRows = [];
+  stats.filter(s => s.varType === "KATEGORIK").forEach(s => {
+    s.categories.forEach(c => {
+      catRows.push({
+        Kelompok_Sasaran: getTargetGroupLabel(targetGroup),
+        Kode_Variabel: s.varKey,
+        Pertanyaan_Kuesioner: s.label,
+        Kategori_Jawaban: c.value,
+        Frekuensi_n: c.count,
+        Persen_Valid: Number(c.pct.toFixed(1)),
+        Total_Valid_n: s.validN,
+        Missing: s.missingCount
       });
     });
-
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(numRows.length ? numRows : [{ Info: "Tidak ada variabel numerik" }]), `${src}_Numerik`);
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(catRows.length ? catRows : [{ Info: "Tidak ada variabel kategorik" }]), `${src}_Kategorik`);
   });
 
-  XLSX.writeFile(wb, `Deskripsi_Variabel_SADAR_${scope}.xlsx`);
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(numRows.length ? numRows : [{ Info: "Tidak ada variabel numerik" }]), "Deskripsi_Numerik");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(catRows.length ? catRows : [{ Info: "Tidak ada variabel kategorik" }]), "Deskripsi_Kategorik");
+
+  XLSX.writeFile(wb, `Deskripsi_${targetGroup}_SADAR_${scope}.xlsx`);
 }
 
 // ============================================================================
