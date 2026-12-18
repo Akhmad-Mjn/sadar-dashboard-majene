@@ -17,7 +17,7 @@ let chartIndInstance = null;
 // ============================================================================
 // 0. OPTIMASI PERFORMA: LAZY RENDERING & DEBOUNCE
 // ============================================================================
-let dirtyTabs = new Set(["tab-ringkasan", "tab-indikator", "tab-sebaran", "tab-audit", "tab-deskripsi", "tab-master"]);
+let dirtyTabs = new Set();
 let cachedFilteredData = null;
 
 function debounce(fn, delay = 250) {
@@ -35,7 +35,10 @@ function getActiveTabId() {
 
 function markAllTabsDirty() {
   cachedFilteredData = null;
-  dirtyTabs = new Set(["tab-ringkasan", "tab-indikator", "tab-sebaran", "tab-audit", "tab-deskripsi", "tab-master"]);
+  dirtyTabs.clear();
+  document.querySelectorAll(".tab-pane").forEach(pane => {
+    if (pane.id) dirtyTabs.add(pane.id);
+  });
 }
 
 function renderActiveTabOnly() {
