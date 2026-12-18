@@ -1775,7 +1775,7 @@ function ensureTabDeskripsiDOM() {
   if (document.getElementById("tab-deskripsi")) return;
 
   // 1. Tambahkan tombol tab pada .nav-tabs
-  const navTabs = document.querySelector(".nav-tabs");
+  const navTabs = document.querySelector(".tabs-inner") || document.querySelector(".tabs-nav") || document.querySelector(".nav-tabs");
   if (navTabs) {
     const btn = document.createElement("button");
     btn.className = "tab-btn";
