@@ -15,6 +15,52 @@ let chartVolInstance = null;
 let chartIndInstance = null;
 
 // ============================================================================
+// 0. OPTIMASI PERFORMA: LAZY RENDERING & DEBOUNCE
+// ============================================================================
+let dirtyTabs = new Set(["tab-ringkasan", "tab-indikator", "tab-sebaran", "tab-audit", "tab-deskripsi", "tab-master"]);
+let cachedFilteredData = null;
+
+function debounce(fn, delay = 250) {
+  let timer = null;
+  return function(...args) {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn.apply(this, args), delay);
+  };
+}
+
+function getActiveTabId() {
+  const activePane = document.querySelector(".tab-pane.active");
+  return activePane ? activePane.id : "tab-ringkasan";
+}
+
+function markAllTabsDirty() {
+  cachedFilteredData = null;
+  dirtyTabs = new Set(["tab-ringkasan", "tab-indikator", "tab-sebaran", "tab-audit", "tab-deskripsi", "tab-master"]);
+}
+
+function renderActiveTabOnly() {
+  const tabId = getActiveTabId();
+  if (!dirtyTabs.has(tabId)) return;
+
+  const { rutas, inds, audits, pkmVal } = getFilteredData();
+  if (tabId === "tab-ringkasan" || tabId === "tab-rekap") {
+    renderTab1TablesAndCharts(rutas, inds, audits, pkmVal);
+  } else if (tabId === "tab-indikator") {
+    renderTab2Indikator(rutas, inds);
+  } else if (tabId === "tab-sebaran" || tabId === "tab-dusun") {
+    renderTab3DusunKader(rutas, inds, audits);
+  } else if (tabId === "tab-audit") {
+    renderTab4Audit(audits);
+  } else if (tabId === "tab-master") {
+    renderTab5MasterWilayah();
+  } else if (tabId === "tab-deskripsi") {
+    if (typeof renderTabDeskripsi === "function") renderTabDeskripsi();
+  }
+  dirtyTabs.delete(tabId);
+}
+
+
+// ============================================================================
 // 1. INDEXEDDB PERSISTENCE
 // ============================================================================
 function openDB() {
@@ -803,12 +849,8 @@ function renderDashboard() {
   document.getElementById("kpiAuditTotal").textContent = fmtNum(audits.length);
   document.getElementById("kpiAuditSub").textContent = `${fmtNum(orphanCount)} orphan • ${fmtNum(dupRutaCount)} selisih duplikat RUTA`;
 
-  renderTab1TablesAndCharts(rutas, inds, audits, pkmVal);
-  renderTab2Indikator(rutas, inds);
-  renderTab3DusunKader(rutas, inds, audits);
-  renderTab4Audit(audits);
-  renderTab5MasterWilayah();
-  if (typeof renderTabDeskripsi === 'function') renderTabDeskripsi();
+  markAllTabsDirty();
+  renderActiveTabOnly();
 }
 
 function renderTab1TablesAndCharts(rutas, inds, audits, pkmVal) {
@@ -816,11 +858,37 @@ function renderTab1TablesAndCharts(rutas, inds, audits, pkmVal) {
   tbody.innerHTML = "";
 
   const pkmList = getUniquePkmNames();
+  // Optimasi single-pass: kelompokkan sekali jalan memakai Map
+  const rutaByPkm = new Map();
+  const indByPkm = new Map();
+  const auditByPkm = new Map();
+  const wilByPkm = new Map();
+  state.rutaRecords.forEach(r => {
+    const k = r._Puskesmas;
+    if (!rutaByPkm.has(k)) rutaByPkm.set(k, []);
+    rutaByPkm.get(k).push(r);
+  });
+  state.indRecords.forEach(i => {
+    const k = i._Puskesmas;
+    if (!indByPkm.has(k)) indByPkm.set(k, []);
+    indByPkm.get(k).push(i);
+  });
+  state.auditLogs.forEach(a => {
+    const k = a.puskesmas;
+    if (!auditByPkm.has(k)) auditByPkm.set(k, []);
+    auditByPkm.get(k).push(a);
+  });
+  state.wilayahMaster.forEach(w => {
+    const k = w.puskesmas;
+    if (!wilByPkm.has(k)) wilByPkm.set(k, []);
+    wilByPkm.get(k).push(w);
+  });
+
   const summaryRows = pkmList.map(pName => {
-    const pRutas = state.rutaRecords.filter(r => r._Puskesmas === pName);
-    const pInds = state.indRecords.filter(i => i._Puskesmas === pName);
-    const pAudits = state.auditLogs.filter(a => a.puskesmas === pName);
-    const wItems = state.wilayahMaster.filter(w => w.puskesmas === pName);
+    const pRutas = rutaByPkm.get(pName) || [];
+    const pInds = indByPkm.get(pName) || [];
+    const pAudits = auditByPkm.get(pName) || [];
+    const wItems = wilByPkm.get(pName) || [];
 
     const uniq = new Set(pRutas.map(r => cleanText(r.ID_Ruta)).filter(Boolean)).size;
     const tRuta = wItems.reduce((s, w) => s + (Number(w.targetRuta) || 0), 0);
@@ -1615,6 +1683,44 @@ function exportMasterCsv(type) {
   }
 }
 
+
+function exportRingkasanPublikJson() {
+  const { rutas, inds, audits, kecVal, pkmVal, desaVal } = getFilteredData();
+  const phbsSum = computePhbsSummary(rutas);
+  const payload = {
+    generatedAt: new Date().toISOString(),
+    scope: { kecamatan: kecVal, puskesmas: pkmVal, desa: desaVal },
+    kpi: {
+      totalRuta: rutas.length,
+      uniqueRuta: new Set(rutas.map(r => cleanText(r.ID_Ruta)).filter(Boolean)).size,
+      totalInd: inds.length,
+      orphanInd: inds.filter(i => i._IsOrphan).length,
+      totalAudit: audits.length,
+      jknYes: inds.filter(i => cleanText(i.ART_JKN) && !cleanText(i.ART_JKN).startsWith("4=")).length,
+      rokokBebas: rutas.filter(r => cleanText(r.B5).startsWith("3=")).length,
+      ctpsAda: rutas.filter(r => cleanText(r.B12).startsWith("1=")).length
+    },
+    phbs: {
+      totalEvaluated: phbsSum.totalEvaluated,
+      berPhbsCount: phbsSum.berPhbsCount,
+      belumPhbsCount: phbsSum.belumPhbsCount,
+      avgCompliancePct: phbsSum.avgCompliancePct,
+      indicators: phbsSum.indicators.map(p => ({
+        code: p.code,
+        label: p.label,
+        validN: p.validN,
+        yaCount: p.yaCount,
+        tidakCount: p.tidakCount,
+        naCount: p.hasNA ? p.naCount : 0
+      }))
+    },
+    deskripsiRuta: getAllDeskripsiStats("RUTA").stats,
+    deskripsiIndAll: getAllDeskripsiStats("IND_ALL").stats
+  };
+  const scopeName = pkmVal === "ALL" ? (kecVal === "ALL" ? "Kab_Majene" : kecVal.replace(/\s+/g, "_")) : pkmVal.replace(/\s+/g, "_");
+  downloadBlob(JSON.stringify(payload, null, 2), `data_ringkasan_${scopeName}.json`, "application/json");
+}
+
 function exportMasterSadarJson() {
   const { rutas, inds, pkmVal } = getFilteredData();
   const prefix = pkmVal === "ALL" ? "Kab_Majene" : pkmVal.replace(/\s+/g, "_");
@@ -2062,7 +2168,7 @@ function ensureTabDeskripsiDOM() {
 
   document.getElementById("deskSourceSelect").addEventListener("change", renderTabDeskripsi);
   document.getElementById("deskTypeFilter").addEventListener("change", renderTabDeskripsi);
-  document.getElementById("deskSearchInput").addEventListener("input", renderTabDeskripsi);
+  document.getElementById("deskSearchInput").addEventListener("input", debounce(renderTabDeskripsi, 250));
   document.getElementById("btnDownloadDeskripsi").addEventListener("click", exportDeskripsiExcel);
 }
 
@@ -2240,6 +2346,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
       btn.classList.add("active");
       document.getElementById(btn.dataset.tab).classList.add("active");
+      renderActiveTabOnly();
     });
   });
 
@@ -2283,7 +2390,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Audit Filters & Per-Table Download Buttons
   document.getElementById("filterAuditType").addEventListener("change", () => filterAndRenderAuditRows(getFilteredData().audits));
-  document.getElementById("searchAuditInput").addEventListener("input", () => filterAndRenderAuditRows(getFilteredData().audits));
+  document.getElementById("searchAuditInput").addEventListener("input", debounce(() => filterAndRenderAuditRows(getFilteredData().audits), 250));
   document.getElementById("btnDownloadAuditTab").addEventListener("click", () => exportFullExcel(true));
 
   const bindDownload = (id, fn) => {
@@ -2310,6 +2417,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btnExportCsvRuta").addEventListener("click", () => exportMasterCsv("RUTA"));
   document.getElementById("btnExportCsvInd").addEventListener("click", () => exportMasterCsv("INDIVIDU"));
   document.getElementById("btnExportSadarJson").addEventListener("click", exportMasterSadarJson);
+
+  // Tombol Ekspor Ringkasan Publik (.json) — ringan untuk GitHub Pages
+  const expMenuEl = document.getElementById("exportDropdown");
+  if (expMenuEl && !document.getElementById("btnExportRingkasanJson")) {
+    const btnRing = document.createElement("button");
+    btnRing.id = "btnExportRingkasanJson";
+    btnRing.className = "dropdown-item";
+    btnRing.innerHTML = "&#9889; Ekspor Ringkasan Publik (.json)";
+    btnRing.addEventListener("click", exportRingkasanPublikJson);
+    expMenuEl.appendChild(btnRing);
+  }
+
 
   // Master Wilayah Actions
   document.getElementById("importMasterXlsx").addEventListener("change", e => {
