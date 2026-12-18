@@ -2023,7 +2023,7 @@ function ensureTabDeskripsiDOM() {
           <option value="NUMERIK">Hanya Variabel Numerik</option>
           <option value="KATEGORIK">Hanya Variabel Kategorik</option>
         </select>
-        <input id="deskSearchInput" class="tbl-input" type="text" placeholder="Cari pertanyaan / kode (misal: hipertensi, ASI, rokok, usia)..." style="flex:1; min-width:220px;" />
+        <input id="deskSearchInput" class="tbl-input" type="text" placeholder="Cari pertanyaan (misal: hipertensi, ASI, rokok, usia)..." style="flex:1; min-width:220px;" />
       </div>
       <div id="deskSummaryGrid" class="kpi-grid" style="margin-bottom:18px; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));"></div>
 
@@ -2034,7 +2034,6 @@ function ensureTabDeskripsiDOM() {
             <thead>
               <tr>
                 <th>No.</th>
-                <th>Kode</th>
                 <th>Pertanyaan Kuesioner</th>
                 <th class="num">Valid (n)</th>
                 <th class="num">Missing</th>
@@ -2114,12 +2113,11 @@ function renderTabDeskripsi() {
   numSection.style.display = typeFilter === "KATEGORIK" ? "none" : "block";
   const tbNum = document.querySelector("#tblDeskNumerik tbody");
   if (numList.length === 0) {
-    tbNum.innerHTML = `<tr><td colspan="11" style="text-align:center; color:#64748b; padding:16px;">Tidak ada variabel numerik yang cocok dengan filter saat ini.</td></tr>`;
+    tbNum.innerHTML = `<tr><td colspan="10" style="text-align:center; color:#64748b; padding:16px;">Tidak ada variabel numerik yang cocok dengan filter saat ini.</td></tr>`;
   } else {
     tbNum.innerHTML = numList.map((s, idx) => `
       <tr>
         <td>${idx + 1}</td>
-        <td><code>${s.varKey}</code></td>
         <td><strong>${s.label}</strong></td>
         <td class="num">${fmtNum(s.validN)}</td>
         <td class="num">${fmtNum(s.missingCount)} (${s.missingPct.toFixed(1).replace(".", ",")}%)</td>
@@ -2159,7 +2157,7 @@ function renderTabDeskripsi() {
       return `
         <div style="border:1px solid #e2e8f0; border-radius:8px; margin-bottom:14px; overflow:hidden;">
           <div style="background:#f8fafc; padding:10px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; border-bottom:1px solid #e2e8f0;">
-            <div><code>${s.varKey}</code> &nbsp;<strong>${s.label}</strong></div>
+            <div><strong>${s.label}</strong></div>
             <div style="font-size:12px; color:#475569;">Valid: <strong>${fmtNum(s.validN)}</strong> | Missing: <strong>${fmtNum(s.missingCount)}</strong> (${s.missingPct.toFixed(1).replace(".", ",")}%) | Kategori unik: <strong>${fmtNum(s.categories.length)}</strong></div>
           </div>
           <div class="table-responsive">
@@ -2192,7 +2190,6 @@ function exportDeskripsiExcel() {
   const numRows = stats.filter(s => s.varType === "NUMERIK").map((s, i) => ({
     No: i + 1,
     Kelompok_Sasaran: getTargetGroupLabel(targetGroup),
-    Kode_Variabel: s.varKey,
     Pertanyaan_Kuesioner: s.label,
     Total_N: s.totalN,
     Valid_n: s.validN,
@@ -2212,7 +2209,6 @@ function exportDeskripsiExcel() {
     s.categories.forEach(c => {
       catRows.push({
         Kelompok_Sasaran: getTargetGroupLabel(targetGroup),
-        Kode_Variabel: s.varKey,
         Pertanyaan_Kuesioner: s.label,
         Kategori_Jawaban: c.value,
         Frekuensi_n: c.count,
