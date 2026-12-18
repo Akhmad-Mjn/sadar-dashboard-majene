@@ -1,35 +1,24 @@
-// Mesin Penyeragaman & Audit Kualitas Data SADAR Pro Kabupaten Majene
+// Mesin Penyeragaman & Audit Kualitas Data SADAR Pro Kabupaten Majene (v9)
+// Terintegrasi penuh dengan wilayah-master_v3.js (82 Desa/Kelurahan & 344 Lingkungan/Dusun unik)
 
-// Referensi Verifikasi Dusun/Lingkungan -> Desa/Kelurahan Baku (Hanya untuk Audit Anomali, TIDAK memindahkan wilayah otomatis)
-// Puskesmas & Kecamatan diambil dinamis dari Master Wilayah agar selalu sinkron dengan Excel/Tabel Master
-const DUSUN_WILAYAH_REF = {
-  // Lingkungan di Kelurahan Totoli (PKM Totoli)
-  "TOTOLI": { desa: "Totoli" },
-  "MANGGE": { desa: "Totoli" },
-  "PASSARANG": { desa: "Totoli" },
-  "TALUMUNG": { desa: "Totoli" },
-  "GAROGO": { desa: "Totoli" },
-  "GAROGO SELATAN": { desa: "Totoli" },
-  "GAROGO UTARA": { desa: "Totoli" },
-  "DETENG-DETENG": { desa: "Totoli" },
-  "DETENG DETENG": { desa: "Totoli" },
-  "DETENGDETENG": { desa: "Totoli" },
+function getActiveDusunRef() {
+  return (typeof DUSUN_WILAYAH_REF !== 'undefined') ? DUSUN_WILAYAH_REF : {};
+}
 
-  // Dusun di Desa Palipi Soreang (PKM Totoli)
-  "KANAPPE": { desa: "Palipi Soreang" },
-  "KANAPE": { desa: "Palipi Soreang" }
-};
-
-function lookupDusunRefDetail(dusunBaku, wilayahMaster) {
-  const ref = DUSUN_WILAYAH_REF[dusunBaku];
-  if (!ref) return null;
-  const targetNorm = normalizeKey(ref.desa);
-  const found = (wilayahMaster || []).find(w => normalizeKey(w.desa) === targetNorm);
-  return {
-    desa: found ? found.desa : ref.desa,
-    puskesmas: found ? found.puskesmas : (ref.puskesmas || "Belum Terpetakan"),
-    kecamatan: found ? found.kecamatan : (ref.kecamatan || "")
-  };
+function lookupDusunRefList(dusunBaku, wilayahMaster) {
+  const refMap = getActiveDusunRef();
+  const entry = refMap[dusunBaku];
+  if (!entry) return [];
+  const list = Array.isArray(entry) ? entry : [entry];
+  return list.map(ref => {
+    const targetNorm = normalizeKey(ref.desa);
+    const found = (wilayahMaster || []).find(w => normalizeKey(w.desa) === targetNorm);
+    return {
+      desa: found ? found.desa : ref.desa,
+      puskesmas: found ? found.puskesmas : (ref.puskesmas || "Belum Terpetakan"),
+      kecamatan: found ? found.kecamatan : (ref.kecamatan || "")
+    };
+  });
 }
 
 function cleanText(val) {
@@ -47,7 +36,6 @@ function normalizeKey(str) {
 function standardizeDusun(raw) {
   const s = cleanText(raw).toUpperCase().replace(/\s+/g, " ");
   if (!s) return "(TIDAK DIISI)";
-  // Normalisasi variasi umum di Majene
   return s
     .replace(/^DSN\.?\s+/i, "")
     .replace(/^DUSUN\s+/i, "")
@@ -72,10 +60,11 @@ function resolveWilayah(desaRaw, idRutaRaw, wilayahMaster, overridePkm, dusunRaw
   const idRuta = cleanText(idRutaRaw).replace(/[^0-9]/g, "");
   const kode6 = idRuta.slice(0, 6);
 
-  // Catat potensi ketidaksesuaian Dusun vs Desa/Kel tanpa mengubah wilayah asli petugas
-  const dusunRef = lookupDusunRefDetail(dusunBaku, wilayahMaster);
-  const mismatchInfo = (dusunRef && normD && normalizeKey(dusunRef.desa) !== normD)
-    ? `Dusun/Lingk '${dusunBaku}' berada di ${dusunRef.desa} (${dusunRef.puskesmas}), namun tertulis '${cleanDesa}'`
+  // Cek kecocokan Dusun vs Desa/Kel (mendukung dusun yang ada di lebih dari 1 desa)
+  const refList = lookupDusunRefList(dusunBaku, wilayahMaster);
+  const isDesaAllowed = refList.some(r => normalizeKey(r.desa) === normD);
+  const mismatchInfo = (refList.length > 0 && normD && !isDesaAllowed)
+    ? `Dusun/Lingk '${dusunBaku}' berada di ${refList.map(r => `${r.desa} (${r.puskesmas})`).join(" / ")}, namun tertulis '${cleanDesa}'`
     : "";
 
   if (overridePkm && overridePkm !== "AUTO") {
@@ -126,7 +115,6 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
   const rutaById = new Map();
   const rutaCountById = new Map();
 
-  // Hitung frekuensi ID_Ruta di tabel RUTA
   rutaList.forEach(r => {
     const idR = cleanText(r.ID_Ruta);
     if (!idR) return;
@@ -143,11 +131,12 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
     const pkm = r._Puskesmas || "Belum Terpetakan";
     const kader = standardizePetugas(r.P_Pendata);
 
-    // 1.0 Log Ketidaksesuaian Desa/Kelurahan vs Dusun/Lingkungan (Tanpa Auto-Koreksi)
+    // 1.0 Log Ketidaksesuaian Desa/Kelurahan vs Dusun/Lingkungan (Multi-Desa Safe)
     const dusunBaku = r._DusunBaku || standardizeDusun(r.Dusun_Ling);
-    const dusunRef = lookupDusunRefDetail(dusunBaku, activeMaster);
+    const refList = lookupDusunRefList(dusunBaku, activeMaster);
     const normDesaInput = normalizeKey(r.Desa_Kel);
-    if (dusunRef && normDesaInput && normalizeKey(dusunRef.desa) !== normDesaInput) {
+    if (refList.length > 0 && normDesaInput && !refList.some(x => normalizeKey(x.desa) === normDesaInput)) {
+      const targetStr = refList.map(x => `${x.desa} (${x.puskesmas})`).join(" atau ");
       logs.push({
         prioritas: "Tinggi",
         kategori: "Salah Input Desa/Kel (Tidak Cocok dengan Dusun)",
@@ -157,7 +146,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
         idRuta: idR,
         nama: kkNama,
         kader: kader,
-        keterangan: `Desa/Kel tertulis '${cleanText(r.Desa_Kel)}' (masuk ${pkm}), padahal Dusun/Lingk '${dusunBaku}' adalah wilayah ${dusunRef.desa} (${dusunRef.puskesmas}). Petugas wajib memperbaiki entri asli di aplikasi SADAR.`
+        keterangan: `Desa/Kel tertulis '${cleanText(r.Desa_Kel)}' (masuk ${pkm}), padahal Dusun/Lingk '${dusunBaku}' adalah wilayah ${targetStr}. Petugas wajib memperbaiki entri asli di aplikasi SADAR.`
       });
     }
 
@@ -198,7 +187,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
       });
     }
 
-    // 1c. Kesalahan input Jml_ART atau P_Pendata
+    // 1c. Kesalahan input Jml_ART
     const jmlArtStr = cleanText(r.Jml_ART);
     if (jmlArtStr.length >= 10 || Number(jmlArtStr) > 25 || Number(jmlArtStr) <= 0) {
       logs.push({
@@ -215,7 +204,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
     }
   });
 
-  // Kelompokkan Individu per ID_Ruta untuk cek kesamaan nama balita vs ibu & duplikasi
+  // Kelompokkan Individu per ID_Ruta
   const indByRuta = new Map();
   const indSigCount = new Map();
   indList.forEach(ind => {
@@ -238,13 +227,12 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
     const usiaKawin = parseFloat(ind.ART_UsiaKawin1);
     const kader = standardizePetugas(ind.P_Pendata);
 
-    // Gunakan Puskesmas yang sudah terpetakan pada record Individu / RUTA induk
     const parentRutas = rutaById.get(idR);
     const pkm = (parentRutas && parentRutas.length > 0)
       ? parentRutas[0]._Puskesmas
       : (ind._Puskesmas || KEC_TO_DEFAULT_PKM[idR.replace(/[^0-9]/g, "").slice(0, 6)] || "Belum Terpetakan");
 
-    // 2a. Individu Orphan (Tidak terhubung form RUTA)
+    // 2a. Individu Orphan
     if (!parentRutas || parentRutas.length === 0) {
       logs.push({
         prioritas: "Tinggi",
@@ -275,7 +263,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
       });
     }
 
-    // 2c. Salah Modul Sasaran (Usia vs Modul — menyesuaikan SOP hanya balita bungsu yang mengisi Modul 3)
+    // 2c. Salah Modul Sasaran
     if (!isNaN(usia)) {
       if (usia <= 5 && !modul.startsWith("3=")) {
         const familyMembers = indByRuta.get(idR) || [];
@@ -285,9 +273,6 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
           const mModul = cleanText(m.Modul_Kategori);
           return (!isNaN(mUsia) && mUsia <= 5 && (mModul.startsWith("3=") || mUsia < usia));
         });
-
-        // Validasi SOP: Jika anak usia <= 5 thn tercatat sebagai ART Umum (1=...) DAN di KK yang sama
-        // sudah ada balita yang lebih bungsu atau sudah ada balita yang mengisi Modul 3, maka SAH (bukan anomali).
         const isValidOlderToddlerAsArtUmum = modul.startsWith("1=") && hasYoungerOrModul3Sibling;
 
         if (!isValidOlderToddlerAsArtUmum) {
@@ -297,7 +282,6 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
           } else if (modul.startsWith("2=") || modul.startsWith("4=") || modul.startsWith("5=")) {
             ketBalita = `Anak usia ${usia} thn salah masuk ke modul dewasa/remaja/lansia ('${modul}'). Pindahkan ke Modul 3 (Balita) atau Modul 1 (ART Umum) jika bukan balita bungsu.`;
           }
-
           logs.push({
             prioritas: "Tinggi",
             kategori: "Salah Modul Sasaran (Balita / Usia)",
@@ -325,7 +309,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
       }
     }
 
-    // 2d. Nama Ibu Terinput pada Entri Anak Balita (Modul E)
+    // 2d. Nama Ibu Terinput pada Entri Anak Balita
     if (modul.startsWith("3=") && nama) {
       const familyMembers = indByRuta.get(idR) || [];
       const adultSameName = familyMembers.find(
