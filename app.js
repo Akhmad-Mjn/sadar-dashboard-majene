@@ -322,13 +322,24 @@ function parseSingleFile(file) {
 
           (wb.SheetNames || []).forEach(sheetName => {
             const ws = wb.Sheets[sheetName];
-            const rawJson = XLSX.utils.sheet_to_json(ws, { defval: "", raw: false });
+            const rawJson = XLSX.utils.sheet_to_json(ws, { defval: "", raw: true });
             if (!rawJson || rawJson.length === 0) return;
 
             const normRows = rawJson.map(row => {
               const cleaned = {};
               Object.keys(row).forEach(k => {
-                cleaned[String(k).trim()] = row[k] === null || row[k] === undefined ? "" : String(row[k]).trim();
+                const key = String(k).trim();
+                const val = row[k];
+                if (val === null || val === undefined) {
+                  cleaned[key] = "";
+                } else if (typeof val === "number") {
+                  // Cegah angka panjang (No. KK 16 digit) menjadi notasi ilmiah (7.60502E+15)
+                  cleaned[key] = Math.abs(val) >= 1e10
+                    ? val.toLocaleString("fullwide", { useGrouping: false })
+                    : String(val).trim();
+                } else {
+                  cleaned[key] = String(val).trim();
+                }
               });
               return normalizeRecordKeys(cleaned, {}, `${file.name} - ${sheetName}`);
             });
