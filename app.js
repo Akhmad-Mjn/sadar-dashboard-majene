@@ -30,7 +30,7 @@ function debounce(fn, delay = 250) {
 
 function getActiveTabId() {
   const activePane = document.querySelector(".tab-pane.active");
-  return activePane ? activePane.id : "tab-ringkasan";
+  return activePane ? activePane.id : "tab-overview";
 }
 
 function markAllTabsDirty() {
@@ -46,11 +46,11 @@ function renderActiveTabOnly() {
   if (!dirtyTabs.has(tabId)) return;
 
   const { rutas, inds, audits, pkmVal } = getFilteredData();
-  if (tabId === "tab-ringkasan" || tabId === "tab-rekap") {
+  if (tabId === "tab-overview" || tabId === "tab-ringkasan" || tabId === "tab-rekap") {
     renderTab1TablesAndCharts(rutas, inds, audits, pkmVal);
   } else if (tabId === "tab-indikator") {
     renderTab2Indikator(rutas, inds);
-  } else if (tabId === "tab-sebaran" || tabId === "tab-dusun") {
+  } else if (tabId === "tab-wilayah" || tabId === "tab-sebaran" || tabId === "tab-dusun") {
     renderTab3DusunKader(rutas, inds, audits);
   } else if (tabId === "tab-audit") {
     renderTab4Audit(audits);
