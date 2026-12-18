@@ -22,7 +22,7 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <button id="btnOpenUpload" class="btn btn-primary">+ Unggah File (.sadar / .csv)</button>
+        <button id="btnOpenUpload" class="btn btn-primary">+ Unggah File (.sadar / .xlsx / .csv)</button>
         <div class="dropdown">
           <button class="btn btn-outline" id="btnExportMenu">Ekspor Data &amp; Laporan &#9662;</button>
           <div class="dropdown-content" id="exportDropdown">
@@ -74,7 +74,7 @@
       <div class="upload-header">
         <div>
           <h3>Unggah &amp; Gabungkan Data SADAR Pro (Multi-File)</h3>
-          <p>Mendukung unggah banyak file sekaligus: <strong>.sadar</strong> (backup JSON/CSV aplikasi) maupun <strong>.csv</strong> (ekspor RUTA &amp; Individu) dari seluruh Puskesmas.</p>
+          <p>Mendukung unggah banyak file sekaligus: <strong>.sadar</strong> (backup JSON/CSV aplikasi), <strong>.csv</strong>, maupun <strong>.xlsx / .xls</strong> (Excel 1 sheet atau gabungan 2 sheet RUTA &amp; Individu) dari seluruh Puskesmas.</p>
         </div>
         <button id="btnCloseUpload" class="btn-icon" title="Tutup">&times;</button>
       </div>
@@ -88,9 +88,9 @@
       </div>
       <div id="dropZone" class="dropzone">
         <div class="dropzone-icon">&#128194;</div>
-        <p class="dropzone-title">Seret &amp; lepas file <code>.sadar</code> atau <code>.csv</code> di sini, atau klik untuk memilih file</p>
+        <p class="dropzone-title">Seret &amp; lepas file <code>.sadar</code>, <code>.xlsx</code>, <code>.xls</code>, atau <code>.csv</code> di sini, atau klik untuk memilih file</p>
         <p class="dropzone-sub">Sistem otomatis mengenali tabel RUTA vs Individu, menghapus duplikasi identik, dan memetakan ke 11 Puskesmas.</p>
-        <input type="file" id="fileInput" multiple accept=".csv,.sadar,.json,.txt" hidden />
+        <input type="file" id="fileInput" multiple accept=".csv,.sadar,.json,.xlsx,.xls,.txt" hidden />
       </div>
       <div id="uploadLog" class="upload-log"></div>
     </div>
@@ -113,7 +113,7 @@
     <div id="emptyStateBox" class="empty-state">
       <div class="empty-icon">&#128202;</div>
       <h2>Belum Ada Data Survei yang Diunggah</h2>
-      <p>Silakan klik tombol <strong>"+ Unggah File (.sadar / .csv)"</strong> di pojok kanan atas untuk memasukkan file backup <code>.sadar</code> atau <code>.csv</code> dari Puskesmas. Pastikan juga Anda telah mengimpor matriks wilayah kerja resmi pada tab <strong>5. Pengaturan Wilayah &amp; Sasaran</strong>.</p>
+      <p>Silakan klik tombol <strong>"+ Unggah File (.sadar / .xlsx / .csv)"</strong> di pojok kanan atas untuk memasukkan file backup <code>.sadar</code>, <code>.xlsx</code>, <code>.xls</code>, atau <code>.csv</code> dari Puskesmas. Pastikan juga Anda telah mengimpor matriks wilayah kerja resmi pada tab <strong>5. Pengaturan Wilayah &amp; Sasaran</strong>.</p>
       <div class="empty-actions">
         <button id="btnEmptyUpload" class="btn btn-primary">Unggah File Data Sekarang</button>
         <button id="btnEmptyGoMaster" class="btn btn-outline">Impor Matriks Wilayah Excel (.xlsx)</button>
