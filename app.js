@@ -548,6 +548,8 @@ function relinkAndRefreshAll() {
     r._AutoCorrectedDesaFrom = geo.autoCorrectedFrom || "";
     r._Puskesmas = geo.puskesmas;
     r._DesaBaku = geo.desaBaku;
+    const wMatchR = state.wilayahMaster.find(w => w.puskesmas === r._Puskesmas);
+    r._Kecamatan = wMatchR?.kecamatan || cleanText(r.Kecamatan) || "Belum Terpetakan";
     r._DusunBaku = standardizeDusun(r.Dusun_Ling);
     r._KaderBaku = standardizePetugas(r.P_Pendata);
 
@@ -576,6 +578,7 @@ function relinkAndRefreshAll() {
 
     if (parent) {
       ind._Puskesmas = parent._Puskesmas;
+      ind._Kecamatan = parent._Kecamatan;
       ind._DesaBaku = parent._DesaBaku;
       ind._DusunBaku = parent._DusunBaku;
       ind._IsOrphan = false;
@@ -596,6 +599,8 @@ function relinkAndRefreshAll() {
         fromFilename ||
         KEC_TO_DEFAULT_PKM[kode6] ||
         "Belum Terpetakan";
+      const wMatchI = state.wilayahMaster.find(w => w.puskesmas === ind._Puskesmas);
+      ind._Kecamatan = wMatchI?.kecamatan || "Belum Terpetakan";
       ind._DesaBaku = "(Tanpa Induk RUTA / Orphan)";
       ind._DusunBaku = "(ORPHAN)";
       ind._IsOrphan = true;
@@ -609,41 +614,89 @@ function relinkAndRefreshAll() {
   renderDashboard();
 }
 
+function getUniqueKecNames() {
+  const set = new Set(state.wilayahMaster.map(w => w.kecamatan).filter(Boolean));
+  state.rutaRecords.forEach(r => { if (r._Kecamatan && r._Kecamatan !== "Belum Terpetakan") set.add(r._Kecamatan); });
+  return Array.from(set).sort();
+}
+
 function getUniquePkmNames() {
   const set = new Set(state.wilayahMaster.map(w => w.puskesmas).filter(Boolean));
   state.rutaRecords.forEach(r => { if (r._Puskesmas) set.add(r._Puskesmas); });
   return Array.from(set);
 }
 
+function getPkmNamesByKec(kecVal = "ALL") {
+  const set = new Set();
+  state.wilayahMaster.forEach(w => {
+    if (kecVal === "ALL" || w.kecamatan === kecVal) {
+      if (w.puskesmas) set.add(w.puskesmas);
+    }
+  });
+  state.rutaRecords.forEach(r => {
+    if (kecVal === "ALL" || r._Kecamatan === kecVal) {
+      if (r._Puskesmas) set.add(r._Puskesmas);
+    }
+  });
+  return Array.from(set);
+}
+
 function populateFilterDropdowns() {
-  const pkmSelect = document.getElementById("filterPkm");
+  const kecSelect = document.getElementById("filterKec");
   const uploadSelect = document.getElementById("uploadPkmOverride");
-  const curPkm = pkmSelect.value;
+  const allPkms = getUniquePkmNames();
+  const allKecs = getUniqueKecNames();
 
-  const pkms = getUniquePkmNames();
-  pkmSelect.innerHTML = `<option value="ALL">Semua Puskesmas (Kabupaten Majene — ${pkms.length} PKM)</option>`;
+  if (kecSelect) {
+    const curKec = kecSelect.value || "ALL";
+    kecSelect.innerHTML = `<option value="ALL">Semua Kecamatan (Kabupaten Majene — ${allKecs.length} Kec.)</option>`;
+    allKecs.forEach(k => {
+      kecSelect.innerHTML += `<option value="${k}">${k}</option>`;
+    });
+    if (allKecs.includes(curKec)) kecSelect.value = curKec;
+  }
+
   uploadSelect.innerHTML = `<option value="AUTO">Deteksi Otomatis dari Nama Desa / Kode KK (Disarankan)</option>`;
-
-  pkms.forEach(p => {
-    pkmSelect.innerHTML += `<option value="${p}">${p}</option>`;
+  allPkms.forEach(p => {
     uploadSelect.innerHTML += `<option value="${p}">${p}</option>`;
   });
 
-  if (pkms.includes(curPkm)) pkmSelect.value = curPkm;
+  updatePkmDropdown();
   updateDesaDropdown();
 }
 
+function updatePkmDropdown() {
+  const kecVal = document.getElementById("filterKec")?.value || "ALL";
+  const pkmSelect = document.getElementById("filterPkm");
+  const curPkm = pkmSelect.value;
+
+  const pkms = getPkmNamesByKec(kecVal);
+  pkmSelect.innerHTML = kecVal === "ALL"
+    ? `<option value="ALL">Semua Puskesmas (Kabupaten Majene — ${pkms.length} PKM)</option>`
+    : `<option value="ALL">Semua Puskesmas di ${kecVal} (${pkms.length} PKM)</option>`;
+
+  pkms.forEach(p => {
+    pkmSelect.innerHTML += `<option value="${p}">${p}</option>`;
+  });
+  if (pkms.includes(curPkm)) pkmSelect.value = curPkm;
+}
+
 function updateDesaDropdown() {
+  const kecVal = document.getElementById("filterKec")?.value || "ALL";
   const pkmVal = document.getElementById("filterPkm").value;
   const desaSelect = document.getElementById("filterDesa");
   const curDesa = desaSelect.value;
 
   const desaSet = new Set();
   state.wilayahMaster.forEach(w => {
-    if (pkmVal === "ALL" || w.puskesmas === pkmVal) desaSet.add(w.desa);
+    if (kecVal !== "ALL" && w.kecamatan !== kecVal) return;
+    if (pkmVal !== "ALL" && w.puskesmas !== pkmVal) return;
+    desaSet.add(w.desa);
   });
   state.rutaRecords.forEach(r => {
-    if ((pkmVal === "ALL" || r._Puskesmas === pkmVal) && r._DesaBaku) desaSet.add(r._DesaBaku);
+    if (kecVal !== "ALL" && r._Kecamatan !== kecVal) return;
+    if (pkmVal !== "ALL" && r._Puskesmas !== pkmVal) return;
+    if (r._DesaBaku) desaSet.add(r._DesaBaku);
   });
 
   desaSelect.innerHTML = `<option value="ALL">Semua Desa / Kelurahan (${desaSet.size})</option>`;
@@ -654,11 +707,13 @@ function updateDesaDropdown() {
 }
 
 function getFilteredData() {
+  const kecVal = document.getElementById("filterKec")?.value || "ALL";
   const pkmVal = document.getElementById("filterPkm").value;
   const desaVal = document.getElementById("filterDesa").value;
   const cleanMode = document.getElementById("filterCleanMode").value;
 
   let rutas = state.rutaRecords.filter(r => {
+    if (kecVal !== "ALL" && r._Kecamatan !== kecVal) return false;
     if (pkmVal !== "ALL" && r._Puskesmas !== pkmVal) return false;
     if (desaVal !== "ALL" && r._DesaBaku !== desaVal) return false;
     return true;
@@ -676,17 +731,20 @@ function getFilteredData() {
   }
 
   let inds = state.indRecords.filter(i => {
+    if (kecVal !== "ALL" && i._Kecamatan !== kecVal) return false;
     if (pkmVal !== "ALL" && i._Puskesmas !== pkmVal) return false;
     if (desaVal !== "ALL" && i._DesaBaku !== desaVal) return false;
     return true;
   });
 
+  const allowedPkms = new Set(getPkmNamesByKec(kecVal));
   let audits = state.auditLogs.filter(a => {
+    if (kecVal !== "ALL" && !allowedPkms.has(a.puskesmas)) return false;
     if (pkmVal !== "ALL" && a.puskesmas !== pkmVal) return false;
     return true;
   });
 
-  return { rutas, inds, audits, pkmVal, desaVal };
+  return { rutas, inds, audits, kecVal, pkmVal, desaVal };
 }
 
 function fmtNum(n) {
@@ -2212,6 +2270,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   fileInput.addEventListener("change", e => handleFilesUpload(e.target.files));
 
   // Global Filters
+  const filterKecEl = document.getElementById("filterKec");
+  if (filterKecEl) {
+    filterKecEl.addEventListener("change", () => {
+      updatePkmDropdown();
+      updateDesaDropdown();
+      renderDashboard();
+    });
+  }
   document.getElementById("filterPkm").addEventListener("change", () => {
     updateDesaDropdown();
     renderDashboard();
