@@ -290,6 +290,91 @@ function extractArraysFromJson(
 }
 
 function parseSingleFile(file) {
+  const lowerName = (file.name || "").toLowerCase();
+
+  // 1. Parse langsung file Excel (.xlsx / .xls) — mendukung 1 sheet maupun 2+ sheet (RUTA & Individu sekaligus)
+  if (lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls")) {
+    return new Promise((resolve) => {
+      if (typeof XLSX === "undefined") {
+        resolve({
+          fileName: file.name,
+          format: "Error: SheetJS (XLSX) belum dimuat",
+          rRows: [],
+          iRows: []
+        });
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const buffer = new Uint8Array(e.target.result);
+          const wb = XLSX.read(buffer, {
+            type: "array",
+            cellDates: false,
+            raw: false // Jaga No. KK 16 digit sebagai teks agar tidak menjadi notasi ilmiah (7.605E+15)
+          });
+
+          const rRows = [];
+          const iRows = [];
+          const sheetSummary = [];
+          const debugKeysSet = new Set();
+
+          (wb.SheetNames || []).forEach(sheetName => {
+            const ws = wb.Sheets[sheetName];
+            const rawJson = XLSX.utils.sheet_to_json(ws, { defval: "", raw: false });
+            if (!rawJson || rawJson.length === 0) return;
+
+            const normRows = rawJson.map(row => {
+              const cleaned = {};
+              Object.keys(row).forEach(k => {
+                cleaned[String(k).trim()] = row[k] === null || row[k] === undefined ? "" : String(row[k]).trim();
+              });
+              return normalizeRecordKeys(cleaned, {}, `${file.name} - ${sheetName}`);
+            });
+
+            const sample = normRows[0] || {};
+            Object.keys(sample).slice(0, 8).forEach(k => debugKeysSet.add(k));
+
+            const t = detectTableType(sample);
+            const snLower = sheetName.toLowerCase();
+
+            if (t === "RUTA" || (t === "UNKNOWN" && /ruta|kk|keluarga|rumah\s*tangga/i.test(snLower))) {
+              rRows.push(...normRows);
+              sheetSummary.push(`${sheetName}: ${normRows.length} RUTA`);
+            } else if (t === "INDIVIDU" || (t === "UNKNOWN" && /ind|art|anggota|jiwa/i.test(snLower))) {
+              iRows.push(...normRows);
+              sheetSummary.push(`${sheetName}: ${normRows.length} Ind`);
+            }
+          });
+
+          const labelFormat = wb.SheetNames.length > 1
+            ? `Excel Multi-Sheet (${wb.SheetNames.length} sheet)`
+            : `Excel (${wb.SheetNames[0] || ""})`;
+
+          resolve({
+            fileName: file.name,
+            format: labelFormat + (sheetSummary.length ? ` [${sheetSummary.join(", ")}]` : ""),
+            rRows,
+            iRows,
+            debugKeys: [...debugKeysSet].slice(0, 10).join(", ")
+          });
+        } catch (err) {
+          console.error(`Gagal membaca Excel ${file.name}:`, err);
+          resolve({
+            fileName: file.name,
+            format: "Error Baca Excel",
+            rRows: [],
+            iRows: [],
+            debugKeys: err.message
+          });
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  // 2. Parse file .sadar (JSON/CSV) & .csv
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -297,7 +382,7 @@ function parseSingleFile(file) {
       const content = (e.target.result || "").replace(/^\uFEFF/, "");
       const trimmed = content.trim();
 
-      // 1. Cek apakah format JSON (.sadar / .json)
+      // 2a. Cek apakah format JSON (.sadar / .json)
       if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
         try {
           const parsed = JSON.parse(trimmed);
@@ -315,7 +400,7 @@ function parseSingleFile(file) {
         }
       }
 
-      // 2. Parse sebagai CSV (termasuk file .sadar yang berisi teks CSV)
+      // 2b. Parse sebagai CSV (termasuk file .sadar yang berisi teks CSV)
       Papa.parse(content, {
         header: true,
         skipEmptyLines: true,
