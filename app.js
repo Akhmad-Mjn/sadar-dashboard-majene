@@ -1936,15 +1936,46 @@ function filterIndividuByTarget(inds, targetGroup) {
 
 // Filter kolom variabel yang relevan untuk setiap kelompok sasaran
 function isVarRelevantForTarget(varKey, targetGroup) {
-  if (targetGroup === "RUTA" || targetGroup === "IND_ALL") return true;
-  // Variabel demografi dasar selalu ditampilkan untuk semua kelompok
-  const isDemo = /^(P_Pendata|ART_|Modul_Kategori)/.test(varKey);
-  if (isDemo) return true;
-  if (targetGroup === "IND_UMUM") return false;
-  if (targetGroup === "IND_WUS" || targetGroup === "IND_BUMIL") return /^[CD]\d/.test(varKey);
-  if (targetGroup === "IND_BALITA") return /^E\d/.test(varKey);
-  if (targetGroup === "IND_REMAJA") return /^F\d/.test(varKey);
-  if (targetGroup === "IND_LANSIA") return /^[GH]\d/.test(varKey);
+  if (targetGroup === "RUTA") {
+    // Sembunyikan Desa/Kelurahan, Dusun/Lingkungan, Kecamatan, dan Petugas Pendata pada Deskripsi RUTA
+    if (["Desa_Kel", "Dusun_Ling", "Kecamatan", "P_Pendata"].includes(varKey)) return false;
+    return true;
+  }
+  if (targetGroup === "IND_ALL") return true;
+
+  // Pemetaan variabel demografi sesuai kelompok sasaran:
+  // A1=ART_Hubungan, A4=ART_JK, A6=ART_Pendidikan, A7=ART_Agama, A8=ART_JKN (atau A9 di label)
+  const demoWusBumilBalita = new Set([
+    "ART_Hubungan",   // A.1
+    "ART_JK",         // A.4
+    "ART_Pendidikan", // A.6
+    "ART_Agama",      // A.7
+    "ART_JKN"         // A.8 / A.9 JKN
+  ]);
+  const demoRemajaLansia = new Set([
+    "ART_Hubungan",   // A.1
+    "ART_JK",         // A.4
+    "ART_Usia",       // ART_Usia
+    "ART_Pendidikan", // A.6
+    "ART_Agama",      // A.7
+    "ART_JKN"         // A.8 / A.9 JKN
+  ]);
+
+  if (targetGroup === "IND_WUS" || targetGroup === "IND_BUMIL") {
+    return demoWusBumilBalita.has(varKey) || /^[CD]\d/.test(varKey);
+  }
+  if (targetGroup === "IND_BALITA") {
+    return demoWusBumilBalita.has(varKey) || /^E\d/.test(varKey);
+  }
+  if (targetGroup === "IND_REMAJA") {
+    return demoRemajaLansia.has(varKey) || /^F\d/.test(varKey);
+  }
+  if (targetGroup === "IND_LANSIA") {
+    return demoRemajaLansia.has(varKey) || /^[GH]\d/.test(varKey);
+  }
+  if (targetGroup === "IND_UMUM") {
+    return /^(P_Pendata|ART_|Modul_Kategori)/.test(varKey);
+  }
   return true;
 }
 
