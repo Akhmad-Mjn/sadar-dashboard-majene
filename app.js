@@ -1961,8 +1961,11 @@ function isVarRelevantForTarget(varKey, targetGroup) {
     "ART_JKN"         // A.8 / A.9 JKN
   ]);
 
-  if (targetGroup === "IND_WUS" || targetGroup === "IND_BUMIL") {
-    return demoWusBumilBalita.has(varKey) || /^[CD]\d/.test(varKey);
+  if (targetGroup === "IND_WUS") {
+   return demoWusBumilBalita.has(varKey) || /^C\d/.test(varKey);
+  }
+  if (targetGroup === "IND_BUMIL") {
+   return demoWusBumilBalita.has(varKey) || /^D\d/.test(varKey);
   }
   if (targetGroup === "IND_BALITA") {
     return demoWusBumilBalita.has(varKey) || /^E\d/.test(varKey);
