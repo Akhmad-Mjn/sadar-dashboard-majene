@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Publik SADAR Pro — Kabupaten Majene</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --navy: #1e3a5f;
+      --navy-dark: #132842;
+      --teal: #0d9488;
+      --teal-soft: #ccfbf1;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 14px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    /* Header */
+    .hero {
+      background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy) 55%, #0f766e 100%);
+      color: #fff;
+      padding: 28px 20px 36px;
+    }
+    .hero-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .hero-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(6px);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(22px, 3vw, 30px);
+      font-weight: 800;
+      letter-spacing: -0.4px;
+    }
+    .hero p {
+      margin: 6px 0 0;
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 14px;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.15s ease, opacity 0.15s ease, background 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); opacity: 0.95; }
+    .btn-light {
+      background: #fff;
+      color: var(--navy);
+    }
+    .btn-outline-light {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+    .btn-primary {
+      background: var(--teal);
+      color: #fff;
+    }
+
+    /* Container */
+    .container {
+      max-width: 1200px;
+      margin: -20px auto 48px;
+      padding: 0 20px;
+    }
+
+    /* Status / Meta Strip */
+    .meta-bar {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 14px 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+      border: 1px solid var(--border);
+    }
+    .meta-info {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .meta-info strong { color: var(--text); }
+    .status-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--emerald);
+      margin-right: 6px;
+    }
+
+    /* Empty / Upload state */
+    .empty-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 40px 24px;
+      text-align: center;
+      box-shadow: var(--shadow);
+      border: 2px dashed #cbd5e1;
+      margin-bottom: 24px;
+    }
+    .empty-card h2 {
+      margin: 0 0 8px;
+      color: var(--navy);
+      font-size: 20px;
+    }
+    .empty-card p {
+      margin: 0 auto 18px;
+      max-width: 560px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    .kpi-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-card::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 5px;
+      background: var(--navy);
+    }
+    .kpi-card.teal::before { background: var(--teal); }
+    .kpi-card.emerald::before { background: var(--emerald); }
+    .kpi-card.amber::before { background: var(--amber); }
+    .kpi-card.red::before { background: var(--red); }
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--muted);
+    }
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 800;
+      margin: 6px 0 4px;
+      color: var(--text);
+      letter-spacing: -0.5px;
+    }
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Cards & Charts */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 20px;
+      margin-bottom: 22px;
+    }
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      margin-bottom: 22px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+    .card-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .chart-wrap {
+      position: relative;
+      height: 300px;
+      width: 100%;
+    }
+    .chart-wrap-tall {
+      position: relative;
+      height: 360px;
+      width: 100%;
+    }
+
+    /* Table */
+    .table-responsive {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th {
+      background: #f8fafc;
+      color: var(--navy);
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    td.num, th.num { text-align: right; }
+    tbody tr:hover { background: #f8fafc; }
+
+    /* Progress Bar */
+    .prog-bg {
+      background: #e2e8f0;
+      border-radius: 999px;
+      height: 8px;
+      width: 100%;
+      min-width: 90px;
+      overflow: hidden;
+    }
+    .prog-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--teal);
+    }
+
+    /* Pills & Tabs */
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .pill-ok { background: var(--emerald-soft); color: var(--emerald); }
+    .pill-warn { background: var(--amber-soft); color: var(--amber); }
+    .pill-bad { background: var(--red-soft); color: var(--red); }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      background: #e2e8f0;
+      color: var(--text);
+      border: none;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--navy);
+      color: #fff;
+    }
+
+    .search-box {
+      padding: 8px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13px;
+      width: 100%;
+      max-width: 300px;
+    }
+
+    .cat-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+    .cat-head {
+      background: #f8fafc;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+
+    .hidden { display: none !important; }
+
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 12px 20px 32px;
+    }
+
+    @media print {
+      .hero-actions, .btn, .tabs, .search-box, #emptyState { display: none !important; }
+      body { background: #fff; }
+      .card, .kpi-card, .meta-bar { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="hero">
+    <div class="hero-inner">
+      <div>
+        <span class="hero-badge">DASHBOARD PUBLIK &bull; TANPA DATA PRIBADI</span>
+        <h1>Ringkasan Capaian SADAR Pro</h1>
+        <p>Dinas Kesehatan Kabupaten Majene &mdash; Publikasi Agregat Rumah Tangga, PHBS &amp; Statistik Deskriptif</p>
+      </div>
+      <div class="hero-actions">
+        <label class="btn btn-light" for="jsonFileInput">
+          &#128194; Pilih File .json
+        </label>
+        <input type="file" id="jsonFileInput" accept=".json,application/json" class="hidden" />
+        <button class="btn btn-outline-light" onclick="window.print()">&#128424; Cetak / PDF</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Meta Strip -->
+    <div class="meta-bar" id="metaBar">
+      <div class="meta-info">
+        <span><span class="status-dot" id="statusDot"></span><strong id="metaStatus">Menunggu file ringkasan...</strong></span>
+        <span>Wilayah: <strong id="metaScope">-</strong></span>
+        <span>Diperbarui: <strong id="metaDate">-</strong></span>
+      </div>
+      <div style="font-size:12px; color:var(--muted);">
+        Sumber: <code>data_ringkasan_*.json</code>
+      </div>
+    </div>
+
+    <!-- Empty State / Prompt Upload -->
+    <section class="empty-card" id="emptyState">
+      <h2>Siap Menampilkan Ringkasan Ekspor JSON Anda</h2>
+      <p>
+        Letakkan file <strong><code>data_ringkasan_Kab_Majene.json</code></strong> satu folder dengan <code>publik.html</code> di GitHub agar terbuka otomatis,
+        atau klik tombol di bawah untuk langsung memilih file <code>.json</code> dari komputer/HP Anda.
+      </p>
+      <label class="btn btn-primary" for="jsonFileInput">&#128194; Buka File Ringkasan (.json)</label>
+    </section>
+
+    <!-- Main Dashboard Content -->
+    <div id="dashboardContent" class="hidden">
+      <!-- KPI Grid -->
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Rumah Tangga (RUTA)</div>
+          <div class="kpi-value" id="kpiRuta">0</div>
+          <div class="kpi-sub" id="kpiRutaSub">0 ID RUTA unik</div>
+        </div>
+        <div class="kpi-card teal">
+          <div class="kpi-label">Total Individu Terdata</div>
+          <div class="kpi-value" id="kpiInd">0</div>
+          <div class="kpi-sub" id="kpiIndSub">0 orphan (tanpa induk RUTA)</div>
+        </div>
+        <div class="kpi-card emerald">
+          <div class="kpi-label">Rumah Tangga Ber-PHBS</div>
+          <div class="kpi-value" id="kpiPhbs">0%</div>
+          <div class="kpi-sub" id="kpiPhbsSub">0 dari 0 RUTA dinilai</div>
+        </div>
+        <div class="kpi-card amber">
+          <div class="kpi-label">Kepesertaan JKN</div>
+          <div class="kpi-value" id="kpiJkn">0%</div>
+          <div class="kpi-sub" id="kpiJknSub">0 jiwa ber-JKN</div>
+        </div>
+        <div class="kpi-card red">
+          <div class="kpi-label">Bebas Asap Rokok</div>
+          <div class="kpi-value" id="kpiRokok">0%</div>
+          <div class="kpi-sub" id="kpiRokokSub">0 RUTA bebas asap rokok</div>
+        </div>
+      </section>
+
+      <!-- Charts Row -->
+      <section class="grid-2">
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Status PHBS Rumah Tangga</h3>
+              <div class="card-sub">Klasifikasi sesuai Permenkes No. 2269/Menkes/Per/XI/2011</div>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chartPhbsPie"></canvas>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Ringkasan Indikator Kunci (%)</h3>
+              <div class="card-sub">Perbandingan capaian JKN, Bebas Rokok, CTPS &amp; Rata-rata PHBS</div>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chartIndikatorKunci"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10 Indikator PHBS -->
+      <section class="card" style="margin-top:22px;">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Capaian 10 Indikator PHBS Tatanan Rumah Tangga</h3>
+            <div class="card-sub">Indikator PHBS 1&ndash;3 menghitung persentase dari sasaran valid (mengecualikan N/A).</div>
+          </div>
+        </div>
+        <div class="chart-wrap-tall" style="margin-bottom:20px;">
+          <canvas id="chartPhbs10"></canvas>
+        </div>
+        <div class="table-responsive">
+          <table id="tblPhbs">
+            <thead>
+              <tr>
+                <th>Kode</th>
+                <th>Indikator PHBS</th>
+                <th class="num">Sasaran (N)</th>
+                <th class="num">Ya (n)</th>
+                <th class="num">Tidak</th>
+                <th class="num">N/A</th>
+                <th class="num">Capaian</th>
+                <th style="width:140px;">Progress</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Deskripsi Variabel -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Statistik Deskriptif Pertanyaan Kuesioner</h3>
+            <div class="card-sub">Distribusi jawaban agregat (Numerik &amp; Kategorik) tanpa menampilkan data pribadi responden.</div>
+          </div>
+          <input type="text" id="deskSearch" class="search-box" placeholder="Cari pertanyaan..." />
+        </div>
+        <div class="tabs">
+          <button class="tab-btn active" data-source="RUTA">Rumah Tangga (RUTA)</button>
+          <button class="tab-btn" data-source="IND">Individu (Semua Sasaran)</button>
+        </div>
+        <div id="deskContent"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    Dashboard Publik SADAR Pro &bull; Dinas Kesehatan Kabupaten Majene &bull; Seluruh data ditampilkan secara agregat untuk menjaga privasi responden.
+  </footer>
+
+  <script>
+    let currentData = null;
+    let activeDeskSource = "RUTA";
+    let chartPie = null;
+    let chartKunci = null;
+    let chartPhbs10 = null;
+
+    const fmtNum = n => Number(n || 0).toLocaleString("id-ID");
+    const fmtPct = (num, den) => {
+      if (!den || den <= 0) return "0,0%";
+      return ((num / den) * 100).toFixed(1).replace(".", ",") + "%";
+    };
+    const parsePctNumber = (num, den) => (!den || den <= 0) ? 0 : Number(((num / den) * 100).toFixed(1));
+
+    // Coba muat otomatis file JSON jika diletakkan di repo GitHub yang sama
+    async function tryAutoLoad() {
+      const candidates = [
+        "data_ringkasan_Kab_Majene.json",
+        "data_ringkasan.json"
+      ];
+      for (const file of candidates) {
+        try {
+          const res = await fetch(file, { cache: "no-store" });
+          if (res.ok) {
+            const json = await res.json();
+            renderDashboard(json, file);
+            return;
+          }
+        } catch (e) {
+          // Abaikan error fetch saat dibuka via file:// lokal
+        }
+      }
+    }
+
+    document.getElementById("jsonFileInput").addEventListener("change", e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const json = JSON.parse(ev.target.result);
+          renderDashboard(json, file.name);
+        } catch (err) {
+          alert("File JSON tidak valid. Pastikan Anda memilih file hasil 'Ekspor Ringkasan Publik (.json)'.");
+        }
+      };
+      reader.readAsText(file, "UTF-8");
+    });
+
+    function renderDashboard(data, fileName) {
+      currentData = data;
+      document.getElementById("emptyState").classList.add("hidden");
+      document.getElementById("dashboardContent").classList.remove("hidden");
+
+      const scope = data.scope || {};
+      const scopeParts = [
+        scope.puskesmas && scope.puskesmas !== "ALL" ? scope.puskesmas : null,
+        scope.kecamatan && scope.kecamatan !== "ALL" ? "Kec. " + scope.kecamatan : null,
+        scope.desa && scope.desa !== "ALL" ? scope.desa : null
+      ].filter(Boolean);
+      document.getElementById("metaScope").textContent = scopeParts.length ? scopeParts.join(" • ") : "Kabupaten Majene (Semua PKM)";
+      document.getElementById("metaStatus").textContent = "Data Aktif: " + fileName;
+
+      if (data.generatedAt) {
+        const dt = new Date(data.generatedAt);
+        document.getElementById("metaDate").textContent = isNaN(dt)
+          ? data.generatedAt
+          : dt.toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" });
+      }
+
+      const kpi = data.kpi || {};
+      const phbs = data.phbs || {};
+
+      // KPI Cards
+      document.getElementById("kpiRuta").textContent = fmtNum(kpi.totalRuta);
+      document.getElementById("kpiRutaSub").textContent = `${fmtNum(kpi.uniqueRuta)} ID RUTA unik`;
+
+      document.getElementById("kpiInd").textContent = fmtNum(kpi.totalInd);
+      document.getElementById("kpiIndSub").textContent = `${fmtNum(kpi.orphanInd)} individu belum terhubung RUTA`;
+
+      document.getElementById("kpiPhbs").textContent = fmtPct(phbs.berPhbsCount, phbs.totalEvaluated);
+      document.getElementById("kpiPhbsSub").textContent = `${fmtNum(phbs.berPhbsCount)} dari ${fmtNum(phbs.totalEvaluated)} RUTA dinilai`;
+
+      document.getElementById("kpiJkn").textContent = fmtPct(kpi.jknYes, kpi.totalInd);
+      document.getElementById("kpiJknSub").textContent = `${fmtNum(kpi.jknYes)} dari ${fmtNum(kpi.totalInd)} jiwa ber-JKN`;
+
+      document.getElementById("kpiRokok").textContent = fmtPct(kpi.rokokBebas, kpi.totalRuta);
+      document.getElementById("kpiRokokSub").textContent = `${fmtNum(kpi.rokokBebas)} dari ${fmtNum(kpi.totalRuta)} RUTA bebas rokok`;
+
+      renderCharts(kpi, phbs);
+      renderPhbsTable(phbs.indicators || []);
+      renderDeskripsi();
+    }
+
+    function renderCharts(kpi, phbs) {
+      // 1. Doughnut Status PHBS
+      if (chartPie) chartPie.destroy();
+      chartPie = new Chart(document.getElementById("chartPhbsPie"), {
+        type: "doughnut",
+        data: {
+          labels: ["Ber-PHBS", "Belum Ber-PHBS"],
+          datasets: [{
+            data: [phbs.berPhbsCount || 0, phbs.belumPhbsCount || 0],
+            backgroundColor: ["#059669", "#dc2626"],
+            borderWidth: 2,
+            borderColor: "#fff"
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom" }
+          }
+        }
+      });
+
+      // 2. Bar Indikator Kunci
+      const avgPhbsVal = parseFloat(String(phbs.avgCompliancePct || "0").replace(",", ".").replace("%", "")) || 0;
+      if (chartKunci) chartKunci.destroy();
+      chartKunci = new Chart(document.getElementById("chartIndikatorKunci"), {
+        type: "bar",
+        data: {
+          labels: ["Kepesertaan JKN", "Bebas Asap Rokok", "Sarana CTPS", "Rata-rata PHBS"],
+          datasets: [{
+            label: "Capaian (%)",
+            data: [
+              parsePctNumber(kpi.jknYes, kpi.totalInd),
+              parsePctNumber(kpi.rokokBebas, kpi.totalRuta),
+              parsePctNumber(kpi.ctpsAda, kpi.totalRuta),
+              avgPhbsVal
+            ],
+            backgroundColor: ["#059669", "#d97706", "#0d9488", "#1e3a5f"],
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, max: 100 } }
+        }
+      });
+
+      // 3. Horizontal Bar 10 Indikator PHBS
+      const inds = phbs.indicators || [];
+      if (chartPhbs10) chartPhbs10.destroy();
+      chartPhbs10 = new Chart(document.getElementById("chartPhbs10"), {
+        type: "bar",
+        data: {
+          labels: inds.map(i => `${i.code}: ${i.label.length > 48 ? i.label.slice(0, 48) + "…" : i.label}`),
+          datasets: [{
+            label: "Capaian (%)",
+            data: inds.map(i => parsePctNumber(i.yaCount, i.validN)),
+            backgroundColor: inds.map(i => {
+              const p = parsePctNumber(i.yaCount, i.validN);
+              return p >= 80 ? "#059669" : p >= 50 ? "#0d9488" : "#d97706";
+            }),
+            borderRadius: 5
+          }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true, max: 100 } }
+        }
+      });
+    }
+
+    function renderPhbsTable(indicators) {
+      const tbody = document.querySelector("#tblPhbs tbody");
+      tbody.innerHTML = indicators.map(p => {
+        const pctVal = parsePctNumber(p.yaCount, p.validN);
+        const pillClass = pctVal >= 80 ? "pill-ok" : pctVal >= 50 ? "pill-warn" : "pill-bad";
+        return `
+          <tr>
+            <td><code>${p.code}</code></td>
+            <td><strong>${p.label}</strong></td>
+            <td class="num">${fmtNum(p.validN)}</td>
+            <td class="num">${fmtNum(p.yaCount)}</td>
+            <td class="num">${fmtNum(p.tidakCount)}</td>
+            <td class="num">${fmtNum(p.naCount)}</td>
+            <td class="num"><span class="pill ${pillClass}">${fmtPct(p.yaCount, p.validN)}</span></td>
+            <td>
+              <div class="prog-bg">
+                <div class="prog-fill" style="width:${Math.min(100, pctVal)}%; background:${pctVal >= 80 ? '#059669' : pctVal >= 50 ? '#0d9488' : '#d97706'};"></div>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderDeskripsi() {
+      if (!currentData) return;
+      const list = activeDeskSource === "RUTA"
+        ? (currentData.deskripsiRuta || [])
+        : (currentData.deskripsiIndAll || []);
+      const q = document.getElementById("deskSearch").value.trim().toLowerCase();
+      const filtered = list.filter(item =>
+        !q || `${item.varKey || ""} ${item.label || ""}`.toLowerCase().includes(q)
+      );
+
+      const container = document.getElementById("deskContent");
+      if (!filtered.length) {
+        container.innerHTML = `<div style="text-align:center; color:var(--muted); padding:24px;">Tidak ada variabel yang cocok dengan pencarian.</div>`;
+        return;
+      }
+
+      const numVars = filtered.filter(v => v.varType === "NUMERIK");
+      const catVars = filtered.filter(v => v.varType === "KATEGORIK");
+
+      let html = "";
+      if (numVars.length) {
+        html += `
+          <h4 style="margin:8px 0 10px; color:var(--navy);">A. Variabel Numerik (${numVars.length})</h4>
+          <div class="table-responsive" style="margin-bottom:20px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Pertanyaan</th>
+                  <th class="num">Valid (n)</th>
+                  <th class="num">Mean</th>
+                  <th class="num">SD</th>
+                  <th class="num">Median</th>
+                  <th class="num">Min</th>
+                  <th class="num">Max</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${numVars.map(v => `
+                  <tr>
+                    <td><strong>${v.label || v.varKey}</strong></td>
+                    <td class="num">${fmtNum(v.validN)}</td>
+                    <td class="num">${Number(v.mean || 0).toFixed(2).replace(".", ",")}</td>
+                    <td class="num">${Number(v.sd || 0).toFixed(2).replace(".", ",")}</td>
+                    <td class="num">${Number(v.median || 0).toFixed(2).replace(".", ",")}</td>
+                    <td class="num">${fmtNum(v.min)}</td>
+                    <td class="num">${fmtNum(v.max)}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      if (catVars.length) {
+        html += `<h4 style="margin:8px 0 10px; color:var(--navy);">B. Variabel Kategorik (${catVars.length})</h4>`;
+        html += catVars.slice(0, 60).map(v => {
+          const cats = (v.categories || []).slice(0, 10);
+          return `
+            <div class="cat-card">
+              <div class="cat-head">
+                <strong>${v.label || v.varKey}</strong>
+                <span style="color:var(--muted);">Valid: <strong>${fmtNum(v.validN)}</strong> | Missing: <strong>${fmtNum(v.missingCount)}</strong></span>
+              </div>
+              <div class="table-responsive">
+                <table>
+                  <tbody>
+                    ${cats.map(c => `
+                      <tr>
+                        <td>${c.value}</td>
+                        <td class="num" style="width:90px;">${fmtNum(c.count)}</td>
+                        <td class="num" style="width:90px;"><strong>${Number(c.pct || 0).toFixed(1).replace(".", ",")}%</strong></td>
+                        <td style="width:140px;">
+                          <div class="prog-bg">
+                            <div class="prog-fill" style="width:${Math.min(100, c.pct || 0)}%;"></div>
+                          </div>
+                        </td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      container.innerHTML = html;
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeDeskSource = btn.dataset.source;
+        renderDeskripsi();
+      });
+    });
+
+    document.getElementById("deskSearch").addEventListener("input", renderDeskripsi);
+
+    // Jalankan auto-load saat halaman dibuka
+    tryAutoLoad();
+  </script>
+</body>
+</html>
