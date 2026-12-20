@@ -1246,7 +1246,17 @@ function renderTab2Indikator(rutas, inds) {
   const wusList = inds.filter(i => cleanText(i.Modul_Kategori).startsWith("2="));
   const pusTidakHamil = wusList.filter(i => cleanText(i.ART_StatusKawin).startsWith("2=") && !cleanText(i.C3).startsWith("1="));
   const kbAktif = pusTidakHamil.filter(i => cleanText(i.C4).startsWith("1="));
+
+  // Data Ibu Hamil (Modul C-D, C3 = 1=Ya)
   const bumilList = wusList.filter(i => cleanText(i.C3).startsWith("1="));
+  const bumilKia = bumilList.filter(i => cleanText(i.D1).startsWith("1="));
+  const bumilTtd = bumilList.filter(i => cleanText(i.D12).startsWith("1="));
+  const bumilKelas = bumilList.filter(i => cleanText(i.D11).startsWith("1="));
+  const bumilTandaBahaya = bumilList.filter(i => cleanText(i.D15).startsWith("1="));
+  const bumilAnc6 = bumilList.filter(i => cleanText(i.D16).startsWith("1="));
+  const bumilP4k = bumilList.filter(i => cleanText(i.D13).startsWith("1="));
+  const bumilRisti4T = bumilList.filter(i => cleanText(i.D7).startsWith("1="));
+  const bumilRiwPenyakit = bumilList.filter(i => cleanText(i.D9).startsWith("1="));
 
   const balitaList = inds.filter(i => cleanText(i.Modul_Kategori).startsWith("3="));
   const idlLengkap = balitaList.filter(i => cleanText(i.E3).startsWith("1="));
@@ -1261,6 +1271,14 @@ function renderTab2Indikator(rutas, inds) {
 
   const sIndicators = [
     { grp: "WUS / PUS (Modul C-D)", name: "Peserta KB Aktif (PUS Tidak Hamil)", n: pusTidakHamil.length, c: kbAktif.length, note: `Total WUS terdata: ${wusList.length} • Ibu Hamil terdeteksi: ${bumilList.length}` },
+
+    // Tambahan Indikator Ibu Hamil (Modul D)
+    { grp: "Ibu Hamil (Modul D)", name: "Kepemilikan Buku KIA", n: bumilList.length, c: bumilKia.length, note: `Tidak punya Buku KIA: ${bumilList.length - bumilKia.length} ibu hamil` },
+    { grp: "Ibu Hamil (Modul D)", name: "Rutin Mengonsumsi Tablet Tambah Darah (TTD)", n: bumilList.length, c: bumilTtd.length, note: `Tidak rutin / belum: ${bumilList.length - bumilTtd.length} ibu hamil` },
+    { grp: "Ibu Hamil (Modul D)", name: "Rutin Mengikuti Kelas Ibu Hamil (Min. 4x)", n: bumilList.length, c: bumilKelas.length, note: `Faktor risiko 4 Terlalu (D7): ${bumilRisti4T.length} • Riwayat penyakit (D9): ${bumilRiwPenyakit.length}` },
+    { grp: "Ibu Hamil (Modul D)", name: "Mengetahui Tanda Bahaya Kehamilan", n: bumilList.length, c: bumilTandaBahaya.length, note: `Belum mengetahui: ${bumilList.length - bumilTandaBahaya.length} ibu hamil` },
+    { grp: "Ibu Hamil (Modul D)", name: "Mengetahui Pentingnya ANC Minimal 6x (2x Dokter)", n: bumilList.length, c: bumilAnc6.length, note: `Mengetahui P4K (D13): ${bumilP4k.length} ibu hamil` },
+
     { grp: "Balita 0–5 Thn (Modul E)", name: "Imunisasi Dasar Lengkap (IDL)", n: balitaList.length, c: idlLengkap.length, note: `Belum lengkap: ${balitaList.filter(i => cleanText(i.E3).startsWith("2=")).length} • Belum sama sekali: ${balitaList.filter(i => cleanText(i.E3).startsWith("3=")).length}` },
     { grp: "Balita 0–5 Thn (Modul E)", name: "Riwayat ASI Eksklusif", n: balitaList.length, c: asiEks.length, note: `Memiliki Buku KIA: ${balitaList.filter(i => cleanText(i.E1).startsWith("1=")).length} balita` },
     { grp: "Remaja 10–19 Thn (Modul F)", name: "Remaja Bebas Rokok / Vape", n: remajaList.length, c: remajaBebasRokok.length, note: `Pernah coba: ${remajaList.filter(i => cleanText(i.F12_RokokVape).startsWith("2=")).length} • Aktif merokok/vape: ${remajaList.filter(i => cleanText(i.F12_RokokVape).startsWith("3=")).length}` },
