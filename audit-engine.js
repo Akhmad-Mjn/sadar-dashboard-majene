@@ -1,5 +1,6 @@
-// Mesin Penyeragaman & Audit Kualitas Data SADAR Pro Kabupaten Majene (v9)
-// Terintegrasi penuh dengan wilayah-master_v3.js (82 Desa/Kelurahan & 344 Lingkungan/Dusun unik)
+// Mesin Penyeragaman & Audit Kualitas Data SADAR Pro Kabupaten Majene (v9.1)
+// Terintegrasi penuh dengan wilayah-data.js (82 Desa/Kelurahan & 344 Lingkungan/Dusun unik)
+// Pembaruan: menambahkan properti 'desa' pada setiap log audit agar filter Desa/Kelurahan akurat
 
 function getActiveDusunRef() {
   return (typeof DUSUN_WILAYAH_REF !== 'undefined') ? DUSUN_WILAYAH_REF : {};
@@ -129,6 +130,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
     const idResp = cleanText(r.ID_Responden);
     const kkNama = cleanText(r.KK_Nama);
     const pkm = r._Puskesmas || "Belum Terpetakan";
+    const desaBaku = r._DesaBaku || cleanText(r.Desa_Kel) || "(Belum Terpetakan)";
     const kader = standardizePetugas(r.P_Pendata);
 
     // 1.0 Log Ketidaksesuaian Desa/Kelurahan vs Dusun/Lingkungan (Multi-Desa Safe)
@@ -141,6 +143,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
         prioritas: "Tinggi",
         kategori: "Salah Input Desa/Kel (Tidak Cocok dengan Dusun)",
         puskesmas: pkm,
+        desa: desaBaku,
         tabel: "RUTA",
         idResponden: idResp,
         idRuta: idR,
@@ -160,6 +163,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
         prioritas: "Tinggi",
         kategori: kat,
         puskesmas: pkm,
+        desa: desaBaku,
         tabel: "RUTA",
         idResponden: idResp,
         idRuta: idR,
@@ -178,6 +182,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
         prioritas: "Sedang",
         kategori: "Kode Wilayah No. KK Bukan 7605",
         puskesmas: pkm,
+        desa: desaBaku,
         tabel: "RUTA",
         idResponden: idResp,
         idRuta: idR,
@@ -194,6 +199,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
         prioritas: "Sedang",
         kategori: "Kesalahan Input Jumlah ART / Kolom",
         puskesmas: pkm,
+        desa: desaBaku,
         tabel: "RUTA",
         idResponden: idResp,
         idRuta: idR,
@@ -231,6 +237,9 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
     const pkm = (parentRutas && parentRutas.length > 0)
       ? parentRutas[0]._Puskesmas
       : (ind._Puskesmas || KEC_TO_DEFAULT_PKM[idR.replace(/[^0-9]/g, "").slice(0, 6)] || "Belum Terpetakan");
+    const desaBaku = (parentRutas && parentRutas.length > 0)
+      ? (parentRutas[0]._DesaBaku || cleanText(parentRutas[0].Desa_Kel) || "(Belum Terpetakan)")
+      : (ind._DesaBaku || "(Tanpa Induk RUTA / Orphan)");
 
     // 2a. Individu Orphan
     if (!parentRutas || parentRutas.length === 0) {
@@ -238,6 +247,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
         prioritas: "Tinggi",
         kategori: "Individu Orphan (Tanpa Form RUTA)",
         puskesmas: pkm,
+        desa: desaBaku,
         tabel: "Individu",
         idResponden: idResp,
         idRuta: idR,
@@ -254,6 +264,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
         prioritas: "Tinggi",
         kategori: "Duplikasi Entri Individu Identik",
         puskesmas: pkm,
+        desa: desaBaku,
         tabel: "Individu",
         idResponden: idResp,
         idRuta: idR,
@@ -286,6 +297,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
             prioritas: "Tinggi",
             kategori: "Salah Modul Sasaran (Balita / Usia)",
             puskesmas: pkm,
+            desa: desaBaku,
             tabel: "Individu",
             idResponden: idResp,
             idRuta: idR,
@@ -299,6 +311,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
           prioritas: "Sedang",
           kategori: "Salah Modul Sasaran (Lansia 60+)",
           puskesmas: pkm,
+          desa: desaBaku,
           tabel: "Individu",
           idResponden: idResp,
           idRuta: idR,
@@ -320,6 +333,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
           prioritas: "Tinggi",
           kategori: "Nama Ibu Terinput pada Entri Balita",
           puskesmas: pkm,
+          desa: desaBaku,
           tabel: "Individu",
           idResponden: idResp,
           idRuta: idR,
@@ -337,6 +351,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
           prioritas: "Sedang",
           kategori: "Anomali Usia Kawin Pertama",
           puskesmas: pkm,
+          desa: desaBaku,
           tabel: "Individu",
           idResponden: idResp,
           idRuta: idR,
@@ -353,6 +368,7 @@ function runDataAudit(rutaList, indList, wilayahMasterRef) {
         prioritas: "Sedang",
         kategori: "Kesalahan Input Jumlah ART / Kolom",
         puskesmas: pkm,
+        desa: desaBaku,
         tabel: "Individu",
         idResponden: idResp,
         idRuta: idR,
