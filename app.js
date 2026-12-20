@@ -508,7 +508,7 @@ async function handleFilesUpload(fileList) {
       raw._DusunBaku = standardizeDusun(raw.Dusun_Ling);
       raw._KaderBaku = standardizePetugas(raw.P_Pendata);
       raw._OverridePkm = overridePkm !== "AUTO" ? overridePkm : "";
-      raw._SourceFile = f.name;
+      raw._SourceFile = raw._SourceFile || f.name;
       state.rutaRecords.push(raw);
       addedRuta++;
     });
@@ -522,7 +522,8 @@ async function handleFilesUpload(fileList) {
       existingIndSigs.add(sig);
       raw._KaderBaku = standardizePetugas(raw.P_Pendata);
       raw._OverridePkm = overridePkm !== "AUTO" ? overridePkm : "";
-      raw._SourceFile = f.name;
+      raw._PrevPkm = raw._Puskesmas || "";
+      raw._SourceFile = raw._SourceFile || f.name;
       state.indRecords.push(raw);
       addedInd++;
     });
@@ -620,10 +621,11 @@ function relinkAndRefreshAll() {
 
       ind._Puskesmas =
         ind._OverridePkm ||
-        fromFileRutas ||
+        (ind._PrevPkm && ind._PrevPkm !== "Belum Terpetakan" ? ind._PrevPkm : "") ||
+        KEC_TO_DEFAULT_PKM[kode6] ||
         fromKader ||
         fromFilename ||
-        KEC_TO_DEFAULT_PKM[kode6] ||
+        fromFileRutas ||
         "Belum Terpetakan";
       const wMatchI = state.wilayahMaster.find(w => w.puskesmas === ind._Puskesmas);
       ind._Kecamatan = wMatchI?.kecamatan || "Belum Terpetakan";
@@ -1895,7 +1897,7 @@ const IND_VAR_LABELS = {
 };
 
 const DESKRIPSI_EXCLUDE_KEYS = new Set([
-  "_Puskesmas", "_DesaBaku", "_DusunBaku", "_KaderBaku",
+  "_Puskesmas", "_PrevPkm", "_DesaBaku", "_DusunBaku", "_KaderBaku",
   "_OverridePkm", "_SourceFile", "_AutoCorrectedDesaFrom", "_IsOrphan",
   "ID_Responden", "ID_Ruta", "KK_Nama", "ART_Nama", "Timestamp", "Tanggal"
 ]);
