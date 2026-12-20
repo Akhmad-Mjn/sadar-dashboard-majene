@@ -633,7 +633,7 @@ function relinkAndRefreshAll() {
     }
   });
 
-  state.auditLogs = runDataAudit(state.rutaRecords, state.indRecords);
+  state.auditLogs = runDataAudit(state.rutaRecords, state.indRecords, state.wilayahMaster);
 
   populateFilterDropdowns();
   renderDashboard();
@@ -763,9 +763,18 @@ function getFilteredData() {
   });
 
   const allowedPkms = new Set(getPkmNamesByKec(kecVal));
+  const allowedRutaIds = new Set([
+    ...rutas.map(r => cleanText(r.ID_Ruta)),
+    ...inds.map(i => cleanText(i.ID_Ruta))
+  ].filter(Boolean));
+
   let audits = state.auditLogs.filter(a => {
     if (kecVal !== "ALL" && !allowedPkms.has(a.puskesmas)) return false;
     if (pkmVal !== "ALL" && a.puskesmas !== pkmVal) return false;
+    if (desaVal !== "ALL") {
+      if (a.desa) return normalizeKey(a.desa) === normalizeKey(desaVal);
+      return allowedRutaIds.has(cleanText(a.idRuta));
+    }
     return true;
   });
 
@@ -1272,7 +1281,7 @@ function renderTab2Indikator(rutas, inds) {
   const sIndicators = [
     { grp: "WUS / PUS (Modul C-D)", name: "Peserta KB Aktif (PUS Tidak Hamil)", n: pusTidakHamil.length, c: kbAktif.length, note: `Total WUS terdata: ${wusList.length} • Ibu Hamil terdeteksi: ${bumilList.length}` },
 
-    // Tambahan Indikator Ibu Hamil (Modul D)
+    // Indikator Ibu Hamil (Modul D)
     { grp: "Ibu Hamil (Modul D)", name: "Kepemilikan Buku KIA", n: bumilList.length, c: bumilKia.length, note: `Tidak punya Buku KIA: ${bumilList.length - bumilKia.length} ibu hamil` },
     { grp: "Ibu Hamil (Modul D)", name: "Rutin Mengonsumsi Tablet Tambah Darah (TTD)", n: bumilList.length, c: bumilTtd.length, note: `Tidak rutin / belum: ${bumilList.length - bumilTtd.length} ibu hamil` },
     { grp: "Ibu Hamil (Modul D)", name: "Rutin Mengikuti Kelas Ibu Hamil (Min. 4x)", n: bumilList.length, c: bumilKelas.length, note: `Faktor risiko 4 Terlalu (D7): ${bumilRisti4T.length} • Riwayat penyakit (D9): ${bumilRiwPenyakit.length}` },
@@ -1407,7 +1416,7 @@ function filterAndRenderAuditRows(audits) {
   const filtered = audits.filter(a => {
     if (typeVal !== "ALL" && a.kategori !== typeVal) return false;
     if (q) {
-      const hay = `${a.idRuta} ${a.nama} ${a.idResponden} ${a.kader} ${a.puskesmas} ${a.keterangan}`.toLowerCase();
+      const hay = `${a.idRuta} ${a.nama} ${a.idResponden} ${a.kader} ${a.puskesmas} ${a.desa || ""} ${a.keterangan}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1581,6 +1590,7 @@ function exportFullExcel(auditOnly = false) {
     Prioritas: a.prioritas,
     Kategori_Anomali: a.kategori,
     Puskesmas: a.puskesmas,
+    Desa_Kelurahan: a.desa || "-",
     Tabel: a.tabel,
     ID_Responden: a.idResponden,
     ID_RUTA_No_KK: a.idRuta,
