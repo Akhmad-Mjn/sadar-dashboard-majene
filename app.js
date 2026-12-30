@@ -1095,17 +1095,17 @@ function computePhbsSummary(rutas) {
 // ============================================================================
 const IKS_DEFS = [
   { key: "kb", label: "Keluarga mengikuti program KB", src: "C1 / C4 (PUS tidak hamil)" },
-  { key: "persalinan", label: "Ibu melakukan persalinan di fasilitas kesehatan", src: "PHBS_1 (Q26)" },
+  { key: "persalinan", label: "Ibu melakukan persalinan di fasilitas kesehatan", src: "D8 (Modul D)" },
   { key: "idl", label: "Bayi mendapat imunisasi dasar lengkap", src: "E3 (Modul E)" },
-  { key: "asi", label: "Bayi mendapat air susu ibu (ASI) eksklusif", src: "PHBS_2 (Q27) / E4" },
-  { key: "balita", label: "Balita mendapatkan pemantauan pertumbuhan", src: "PHBS_3 (Q28) / E6" },
+  { key: "asi", label: "Bayi mendapat air susu ibu (ASI) eksklusif", src: "E4 (Modul E)" },
+  { key: "balita", label: "Balita mendapatkan pemantauan pertumbuhan", src: "E6 (Modul E)" },
   { key: "tb", label: "Penderita tuberkulosis paru mendapat pengobatan sesuai standar", src: "B8 (Blok B)" },
   { key: "ht", label: "Penderita hipertensi melakukan pengobatan secara teratur", src: "B1 (Blok B)" },
   { key: "odgj", label: "Penderita gangguan jiwa mendapatkan pengobatan & tidak ditelantarkan", src: "B3 (Blok B)" },
-  { key: "rokok", label: "Anggota keluarga tidak ada yang merokok", src: "B5 / PHBS_10" },
+  { key: "rokok", label: "Anggota keluarga tidak ada yang merokok", src: "B5 (Blok B)" },
   { key: "jkn", label: "Keluarga sudah menjadi anggota Jaminan Kesehatan Nasional (JKN)", src: "ART_JKN (Individu)" },
-  { key: "air", label: "Keluarga mempunyai akses sarana air bersih", src: "B10 / PHBS_4" },
-  { key: "jamban", label: "Keluarga mempunyai akses atau menggunakan jamban sehat", src: "B11 / PHBS_6" }
+  { key: "air", label: "Keluarga mempunyai akses sarana air bersih", src: "B10 (Blok B)" },
+  { key: "jamban", label: "Keluarga mempunyai akses atau menggunakan jamban sehat", src: "B11 (Blok B)" }
 ];
 
 function computeIksSummary(rutas, inds) {
@@ -1142,9 +1142,16 @@ function computeIksSummary(rutas, inds) {
       vals.kb = "N/A";
     }
 
-    // 2. Persalinan faskes (PHBS_1)
-    const p1 = classifyPhbsValue(r.PHBS_1 !== undefined ? r.PHBS_1 : r.Q26);
-    vals.persalinan = p1 === "YA" ? 1 : p1 === "TIDAK" ? 0 : "N/A";
+    // 2. Persalinan faskes (D8 — Modul D, murni non-PHBS)
+    const bumils = members.filter(m => cleanText(m.Modul_Kategori).startsWith("2=") && cleanText(m.C3).startsWith("1="));
+    if (bumils.length > 0 && bumils.some(m => cleanText(m.D8) !== "")) {
+      vals.persalinan = bumils.every(m => {
+        const d8 = cleanText(m.D8).toLowerCase();
+        return d8.startsWith("1=") || /puskesmas|rumah sakit|rs|klinik|bidan|faskes|polindes|pustu/.test(d8);
+      }) ? 1 : 0;
+    } else {
+      vals.persalinan = "N/A";
+    }
 
     // 3. Imunisasi Dasar Lengkap (E3)
     const balitas = members.filter(m => cleanText(m.Modul_Kategori).startsWith("3="));
@@ -1155,21 +1162,15 @@ function computeIksSummary(rutas, inds) {
       vals.idl = "N/A";
     }
 
-    // 4. ASI Eksklusif (PHBS_2 atau E4)
-    const p2 = classifyPhbsValue(r.PHBS_2 !== undefined ? r.PHBS_2 : r.Q27);
-    if (p2 === "YA" || p2 === "TIDAK") {
-      vals.asi = p2 === "YA" ? 1 : 0;
-    } else if (balitas.length > 0 && balitas.some(m => cleanText(m.E4) !== "")) {
+    // 4. ASI Eksklusif (murni E4 — Modul E, non-PHBS)
+    if (balitas.length > 0 && balitas.some(m => cleanText(m.E4) !== "")) {
       vals.asi = balitas.every(m => cleanText(m.E4).startsWith("1=")) ? 1 : 0;
     } else {
       vals.asi = "N/A";
     }
 
-    // 5. Pemantauan pertumbuhan balita (PHBS_3 atau E6)
-    const p3 = classifyPhbsValue(r.PHBS_3 !== undefined ? r.PHBS_3 : r.Q28);
-    if (p3 === "YA" || p3 === "TIDAK") {
-      vals.balita = p3 === "YA" ? 1 : 0;
-    } else if (balitas.length > 0 && balitas.some(m => cleanText(m.E6) !== "")) {
+    // 5. Pemantauan pertumbuhan balita (murni E6 — Modul E, non-PHBS)
+    if (balitas.length > 0 && balitas.some(m => cleanText(m.E6) !== "")) {
       vals.balita = balitas.every(m => cleanText(m.E6).startsWith("1=")) ? 1 : 0;
     } else {
       vals.balita = "N/A";
@@ -1187,16 +1188,9 @@ function computeIksSummary(rutas, inds) {
     const b3 = cleanText(r.B3);
     vals.odgj = b3.startsWith("1=") ? 1 : b3.startsWith("2=") ? 0 : "N/A";
 
-    // 9. Tidak merokok (B5 atau PHBS_10)
+    // 9. Tidak merokok (murni B5 — Blok B, non-PHBS)
     const b5 = cleanText(r.B5);
-    const p10 = classifyPhbsValue(r.PHBS_10 !== undefined ? r.PHBS_10 : r.Q35);
-    if (b5) {
-      vals.rokok = b5.startsWith("3=") ? 1 : 0;
-    } else if (p10 === "YA" || p10 === "TIDAK") {
-      vals.rokok = p10 === "YA" ? 1 : 0;
-    } else {
-      vals.rokok = "N/A";
-    }
+    vals.rokok = b5 ? (b5.startsWith("3=") ? 1 : 0) : "N/A";
 
     // 10. JKN (seluruh ART)
     if (members.length > 0) {
@@ -1208,27 +1202,13 @@ function computeIksSummary(rutas, inds) {
       vals.jkn = "N/A";
     }
 
-    // 11. Air bersih (B10 atau PHBS_4)
+    // 11. Air bersih (murni B10 — Blok B, non-PHBS)
     const b10 = cleanText(r.B10);
-    const p4 = classifyPhbsValue(r.PHBS_4 !== undefined ? r.PHBS_4 : r.Q29);
-    if (b10) {
-      vals.air = b10.startsWith("2=") ? 1 : 0;
-    } else if (p4 === "YA" || p4 === "TIDAK") {
-      vals.air = p4 === "YA" ? 1 : 0;
-    } else {
-      vals.air = "N/A";
-    }
+    vals.air = b10 ? (b10.startsWith("2=") ? 1 : 0) : "N/A";
 
-    // 12. Jamban sehat (B11 atau PHBS_6)
+    // 12. Jamban sehat (murni B11 — Blok B, non-PHBS)
     const b11 = cleanText(r.B11);
-    const p6 = classifyPhbsValue(r.PHBS_6 !== undefined ? r.PHBS_6 : r.Q31);
-    if (b11) {
-      vals.jamban = b11.startsWith("2=") ? 1 : 0;
-    } else if (p6 === "YA" || p6 === "TIDAK") {
-      vals.jamban = p6 === "YA" ? 1 : 0;
-    } else {
-      vals.jamban = "N/A";
-    }
+    vals.jamban = b11 ? (b11.startsWith("2=") ? 1 : 0) : "N/A";
 
     let applicable = 0;
     let met = 0;
