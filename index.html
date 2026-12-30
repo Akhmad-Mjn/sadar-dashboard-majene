@@ -307,6 +307,33 @@
           </table>
         </div>
       </div>
+
+      <div class="card mt-20" id="cardIndikatorIks">
+        <div class="card-header">
+          <div>
+            <h3>D. Indeks Keluarga Sehat (IKS) — Standar PIS-PK Kemenkes RI (12 Indikator)</h3>
+            <span class="card-hint">Otomatis dihitung per RUTA dari indikator yang berlaku (mengabaikan <strong>N/A</strong>) dengan menggabungkan data tabel RUTA &amp; Individu.</span>
+          </div>
+          <button id="btnDownloadIks" class="btn btn-primary btn-sm">&#11015; Unduh Rekap IKS (.xlsx)</button>
+        </div>
+        <div id="iksSummaryBanner" class="kpi-grid" style="margin-bottom: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));"></div>
+        <div class="table-responsive">
+          <table class="data-table" id="tblIndikatorIks">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>12 Indikator Keluarga Sehat (PIS-PK)</th>
+                <th class="num">Sasaran Berlaku (N)</th>
+                <th class="num">Bernilai 1 / Ya (n)</th>
+                <th class="num">Bernilai 0 / Tidak</th>
+                <th class="num">N/A (Tdk Berlaku)</th>
+                <th class="num">Capaian (%)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
     <!-- TAB 3: SEBARAN DUSUN & KADER -->
