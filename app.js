@@ -802,15 +802,18 @@ function renderDashboard() {
   const { rutas, inds, audits, pkmVal } = getFilteredData();
   document.getElementById("badgeAuditCount").textContent = audits.length;
 
+  // Hitung KPI
   const uniqueRutaIds = new Set(rutas.map(r => cleanText(r.ID_Ruta)).filter(Boolean));
   const totalArtForm = rutas.reduce((acc, r) => {
     const v = parseInt(r.Jml_ART, 10);
     return acc + (!isNaN(v) && v > 0 && v <= 25 ? v : 0);
   }, 0);
 
+  // Target sasaran dari master wilayah
   const relevantWilayah = state.wilayahMaster.filter(w => pkmVal === "ALL" || w.puskesmas === pkmVal);
   const sumTargetRuta = relevantWilayah.reduce((acc, w) => acc + (Number(w.targetRuta) || 0), 0);
 
+  // Hitung per Kelompok Sasaran (berdasarkan Modul_Kategori & C3)
   const wusAll = inds.filter(i => cleanText(i.Modul_Kategori).startsWith("2="));
   const totalPus = wusAll.filter(i => !cleanText(i.C3).startsWith("1=")).length;
   const totalBumil = wusAll.filter(i => cleanText(i.C3).startsWith("1=")).length;
@@ -1086,142 +1089,169 @@ function computePhbsSummary(rutas) {
   };
 }
 
+
 // ============================================================================
-// 2B. MODUL INDEKS KELUARGA SEHAT (IKS) PIS-PK KEMENKES RI (12 INDIKATOR)
+// 5C. PERHITUNGAN INDEKS KELUARGA SEHAT (IKS) — PIS-PK KEMENKES RI
 // ============================================================================
-const IKS_PISPK_DEFS = [
-  { id: "kb", label: "1. Keluarga mengikuti program KB" },
-  { id: "salin", label: "2. Ibu melakukan persalinan di fasilitas kesehatan" },
-  { id: "imun", label: "3. Bayi mendapat imunisasi dasar lengkap (IDL)" },
-  { id: "asi", label: "4. Bayi mendapat air susu ibu (ASI) eksklusif" },
-  { id: "balita", label: "5. Balita mendapatkan pemantauan pertumbuhan" },
-  { id: "tb", label: "6. Penderita tuberkulosis paru berobat sesuai standar" },
-  { id: "ht", label: "7. Penderita hipertensi melakukan pengobatan secara teratur" },
-  { id: "jiwa", label: "8. Penderita gangguan jiwa diobati & tidak ditelantarkan" },
-  { id: "rokok", label: "9. Anggota keluarga tidak ada yang merokok" },
-  { id: "jkn", label: "10. Keluarga sudah menjadi anggota Jaminan Kesehatan Nasional (JKN)" },
-  { id: "air", label: "11. Keluarga mempunyai akses sarana air bersih" },
-  { id: "jamban", label: "12. Keluarga mempunyai akses atau menggunakan jamban sehat" }
+const IKS_DEFS = [
+  { key: "kb", label: "Keluarga mengikuti program KB", src: "C1 / C4 (PUS tidak hamil)" },
+  { key: "persalinan", label: "Ibu melakukan persalinan di fasilitas kesehatan", src: "PHBS_1 (Q26)" },
+  { key: "idl", label: "Bayi mendapat imunisasi dasar lengkap", src: "E3 (Modul E)" },
+  { key: "asi", label: "Bayi mendapat air susu ibu (ASI) eksklusif", src: "PHBS_2 (Q27) / E4" },
+  { key: "balita", label: "Balita mendapatkan pemantauan pertumbuhan", src: "PHBS_3 (Q28) / E6" },
+  { key: "tb", label: "Penderita tuberkulosis paru mendapat pengobatan sesuai standar", src: "B8 (Blok B)" },
+  { key: "ht", label: "Penderita hipertensi melakukan pengobatan secara teratur", src: "B1 (Blok B)" },
+  { key: "odgj", label: "Penderita gangguan jiwa mendapatkan pengobatan & tidak ditelantarkan", src: "B3 (Blok B)" },
+  { key: "rokok", label: "Anggota keluarga tidak ada yang merokok", src: "B5 / PHBS_10" },
+  { key: "jkn", label: "Keluarga sudah menjadi anggota Jaminan Kesehatan Nasional (JKN)", src: "ART_JKN (Individu)" },
+  { key: "air", label: "Keluarga mempunyai akses sarana air bersih", src: "B10 / PHBS_4" },
+  { key: "jamban", label: "Keluarga mempunyai akses atau menggunakan jamban sehat", src: "B11 / PHBS_6" }
 ];
 
 function computeIksSummary(rutas, inds) {
   const indByRuta = new Map();
-  (inds || []).forEach(i => {
+  inds.forEach(i => {
     const idR = cleanText(i.ID_Ruta);
     if (!idR) return;
     if (!indByRuta.has(idR)) indByRuta.set(idR, []);
     indByRuta.get(idR).push(i);
   });
 
-  const stats = IKS_PISPK_DEFS.map(d => ({ ...d, yaCount: 0, tidakCount: 0, naCount: 0, validN: 0 }));
+  const stats = IKS_DEFS.map(d => ({ ...d, ya: 0, tidak: 0, na: 0, validN: 0 }));
   let totalEvaluated = 0;
-  let sumIks = 0;
   let sehatCount = 0;
   let praSehatCount = 0;
   let tidakSehatCount = 0;
+  let sumIks = 0;
   const rutaDetails = [];
 
-  (rutas || []).forEach(r => {
+  rutas.forEach(r => {
     const idR = cleanText(r.ID_Ruta);
     const members = indByRuta.get(idR) || [];
-    const evalMap = {};
+    const vals = {};
 
-    // 1. KB: PUS tidak hamil (C4)
-    const pusList = members.filter(m =>
+    // 1. KB (PUS tidak hamil)
+    const pusTidakHamil = members.filter(m =>
       cleanText(m.Modul_Kategori).startsWith("2=") &&
       cleanText(m.ART_StatusKawin).startsWith("2=") &&
       !cleanText(m.C3).startsWith("1=")
     );
-    evalMap.kb = pusList.length === 0 ? null : (pusList.every(m => cleanText(m.C4).startsWith("1=")) ? 1 : 0);
-
-    // 2. Persalinan Nakes (PHBS_1)
-    const p1 = classifyPhbsValue(r.PHBS_1 !== undefined ? r.PHBS_1 : r.Q26);
-    evalMap.salin = p1 === "YA" ? 1 : p1 === "TIDAK" ? 0 : null;
-
-    // 3. Imunisasi Dasar Lengkap (E3 pada balita)
-    const balitaList = members.filter(m => cleanText(m.Modul_Kategori).startsWith("3="));
-    evalMap.imun = balitaList.length === 0 ? null : (balitaList.every(m => cleanText(m.E3).startsWith("1=")) ? 1 : 0);
-
-    // 4. ASI Eksklusif (PHBS_2 / E4)
-    const p2 = classifyPhbsValue(r.PHBS_2 !== undefined ? r.PHBS_2 : r.Q27);
-    if (p2 === "YA" || p2 === "TIDAK") evalMap.asi = p2 === "YA" ? 1 : 0;
-    else if (balitaList.length > 0) evalMap.asi = balitaList.every(m => cleanText(m.E4).startsWith("1=")) ? 1 : 0;
-    else evalMap.asi = null;
-
-    // 5. Balita dipantau pertumbuhan (PHBS_3 / E6)
-    const p3 = classifyPhbsValue(r.PHBS_3 !== undefined ? r.PHBS_3 : r.Q28);
-    if (p3 === "YA" || p3 === "TIDAK") evalMap.balita = p3 === "YA" ? 1 : 0;
-    else if (balitaList.length > 0) evalMap.balita = balitaList.every(m => cleanText(m.E6).startsWith("1=")) ? 1 : 0;
-    else evalMap.balita = null;
-
-    // 6. TB Paru (B8: 1=berobat, 2=tidak berobat, 3=tidak ada)
-    const b8 = cleanText(r.B8);
-    evalMap.tb = b8.startsWith("1=") ? 1 : b8.startsWith("2=") ? 0 : null;
-
-    // 7. Hipertensi (B1: 1=rutin, 2=tidak rutin, 3=tidak ada)
-    const b1 = cleanText(r.B1);
-    evalMap.ht = b1.startsWith("1=") ? 1 : b1.startsWith("2=") ? 0 : null;
-
-    // 8. Gangguan Jiwa / ODGJ (B3: 1=diobati, 2=tidak diobati, 3=tidak ada)
-    const b3 = cleanText(r.B3);
-    evalMap.jiwa = b3.startsWith("1=") ? 1 : b3.startsWith("2=") ? 0 : null;
-
-    // 9. Tidak ada anggota merokok (PHBS_10 / B5)
-    const p10 = classifyPhbsValue(r.PHBS_10 !== undefined ? r.PHBS_10 : r.Q35);
-    const b5 = cleanText(r.B5);
-    if (p10 === "YA" || p10 === "TIDAK") evalMap.rokok = p10 === "YA" ? 1 : 0;
-    else if (b5) evalMap.rokok = b5.startsWith("3=") ? 1 : 0;
-    else evalMap.rokok = null;
-
-    // 10. Kepesertaan JKN (ART_JKN di Individu)
-    if (members.length === 0) evalMap.jkn = null;
-    else {
-      const hasNonJkn = members.some(m => {
-        const j = cleanText(m.ART_JKN);
-        return !j || j.startsWith("4=");
-      });
-      evalMap.jkn = hasNonJkn ? 0 : 1;
+    if (pusTidakHamil.length > 0) {
+      vals.kb = pusTidakHamil.every(m => cleanText(m.C4).startsWith("1=")) ? 1 : 0;
+    } else {
+      vals.kb = "N/A";
     }
 
-    // 11. Akses Air Bersih (B10 / PHBS_4)
+    // 2. Persalinan faskes (PHBS_1)
+    const p1 = classifyPhbsValue(r.PHBS_1 !== undefined ? r.PHBS_1 : r.Q26);
+    vals.persalinan = p1 === "YA" ? 1 : p1 === "TIDAK" ? 0 : "N/A";
+
+    // 3. Imunisasi Dasar Lengkap (E3)
+    const balitas = members.filter(m => cleanText(m.Modul_Kategori).startsWith("3="));
+    if (balitas.length > 0) {
+      const hasE3 = balitas.some(m => cleanText(m.E3) !== "");
+      vals.idl = hasE3 ? (balitas.every(m => cleanText(m.E3).startsWith("1=")) ? 1 : 0) : "N/A";
+    } else {
+      vals.idl = "N/A";
+    }
+
+    // 4. ASI Eksklusif (PHBS_2 atau E4)
+    const p2 = classifyPhbsValue(r.PHBS_2 !== undefined ? r.PHBS_2 : r.Q27);
+    if (p2 === "YA" || p2 === "TIDAK") {
+      vals.asi = p2 === "YA" ? 1 : 0;
+    } else if (balitas.length > 0 && balitas.some(m => cleanText(m.E4) !== "")) {
+      vals.asi = balitas.every(m => cleanText(m.E4).startsWith("1=")) ? 1 : 0;
+    } else {
+      vals.asi = "N/A";
+    }
+
+    // 5. Pemantauan pertumbuhan balita (PHBS_3 atau E6)
+    const p3 = classifyPhbsValue(r.PHBS_3 !== undefined ? r.PHBS_3 : r.Q28);
+    if (p3 === "YA" || p3 === "TIDAK") {
+      vals.balita = p3 === "YA" ? 1 : 0;
+    } else if (balitas.length > 0 && balitas.some(m => cleanText(m.E6) !== "")) {
+      vals.balita = balitas.every(m => cleanText(m.E6).startsWith("1=")) ? 1 : 0;
+    } else {
+      vals.balita = "N/A";
+    }
+
+    // 6. TB Paru (B8)
+    const b8 = cleanText(r.B8);
+    vals.tb = b8.startsWith("1=") ? 1 : b8.startsWith("2=") ? 0 : "N/A";
+
+    // 7. Hipertensi (B1)
+    const b1 = cleanText(r.B1);
+    vals.ht = b1.startsWith("1=") ? 1 : b1.startsWith("2=") ? 0 : "N/A";
+
+    // 8. ODGJ (B3)
+    const b3 = cleanText(r.B3);
+    vals.odgj = b3.startsWith("1=") ? 1 : b3.startsWith("2=") ? 0 : "N/A";
+
+    // 9. Tidak merokok (B5 atau PHBS_10)
+    const b5 = cleanText(r.B5);
+    const p10 = classifyPhbsValue(r.PHBS_10 !== undefined ? r.PHBS_10 : r.Q35);
+    if (b5) {
+      vals.rokok = b5.startsWith("3=") ? 1 : 0;
+    } else if (p10 === "YA" || p10 === "TIDAK") {
+      vals.rokok = p10 === "YA" ? 1 : 0;
+    } else {
+      vals.rokok = "N/A";
+    }
+
+    // 10. JKN (seluruh ART)
+    if (members.length > 0) {
+      const hasJknData = members.some(m => cleanText(m.ART_JKN) !== "");
+      vals.jkn = hasJknData
+        ? (members.every(m => cleanText(m.ART_JKN) && !cleanText(m.ART_JKN).startsWith("4=")) ? 1 : 0)
+        : "N/A";
+    } else {
+      vals.jkn = "N/A";
+    }
+
+    // 11. Air bersih (B10 atau PHBS_4)
     const b10 = cleanText(r.B10);
     const p4 = classifyPhbsValue(r.PHBS_4 !== undefined ? r.PHBS_4 : r.Q29);
-    if (b10) evalMap.air = b10.startsWith("2=") ? 1 : 0;
-    else if (p4 === "YA" || p4 === "TIDAK") evalMap.air = p4 === "YA" ? 1 : 0;
-    else evalMap.air = null;
+    if (b10) {
+      vals.air = b10.startsWith("2=") ? 1 : 0;
+    } else if (p4 === "YA" || p4 === "TIDAK") {
+      vals.air = p4 === "YA" ? 1 : 0;
+    } else {
+      vals.air = "N/A";
+    }
 
-    // 12. Jamban Sehat (B11 / PHBS_6)
+    // 12. Jamban sehat (B11 atau PHBS_6)
     const b11 = cleanText(r.B11);
     const p6 = classifyPhbsValue(r.PHBS_6 !== undefined ? r.PHBS_6 : r.Q31);
-    if (b11) evalMap.jamban = b11.startsWith("2=") ? 1 : 0;
-    else if (p6 === "YA" || p6 === "TIDAK") evalMap.jamban = p6 === "YA" ? 1 : 0;
-    else evalMap.jamban = null;
+    if (b11) {
+      vals.jamban = b11.startsWith("2=") ? 1 : 0;
+    } else if (p6 === "YA" || p6 === "TIDAK") {
+      vals.jamban = p6 === "YA" ? 1 : 0;
+    } else {
+      vals.jamban = "N/A";
+    }
 
-    let berlaku = 0;
-    let ya = 0;
-    const belumTerpenuhi = [];
-
-    IKS_PISPK_DEFS.forEach((def, idx) => {
-      const val = evalMap[def.id];
-      if (val === 1) {
-        stats[idx].yaCount++;
-        berlaku++;
-        ya++;
-      } else if (val === 0) {
-        stats[idx].tidakCount++;
-        berlaku++;
-        belumTerpenuhi.push(def.id.toUpperCase());
+    let applicable = 0;
+    let met = 0;
+    IKS_DEFS.forEach((def, idx) => {
+      const v = vals[def.key];
+      if (v === 1) {
+        stats[idx].ya++;
+        applicable++;
+        met++;
+      } else if (v === 0) {
+        stats[idx].tidak++;
+        applicable++;
       } else {
-        stats[idx].naCount++;
+        stats[idx].na++;
       }
     });
 
-    let iksVal = null;
-    let kategori = "Tidak Berlaku";
-    if (berlaku > 0) {
-      iksVal = ya / berlaku;
-      sumIks += iksVal;
+    let iksVal = 0;
+    let kategori = "Data Kosong";
+    if (applicable > 0) {
       totalEvaluated++;
+      iksVal = met / applicable;
+      sumIks += iksVal;
       if (iksVal > 0.8) {
         sehatCount++;
         kategori = "Keluarga Sehat";
@@ -1238,112 +1268,27 @@ function computeIksSummary(rutas, inds) {
       Puskesmas: r._Puskesmas || "-",
       Desa_Kel: r._DesaBaku || r.Desa_Kel || "-",
       Dusun_Ling: r._DusunBaku || r.Dusun_Ling || "-",
-      ID_Responden: r.ID_Responden || "-",
       ID_RUTA_No_KK: r.ID_Ruta || "-",
       Nama_KK: r.KK_Nama || "-",
-      Petugas_Pendata: r._KaderBaku || r.P_Pendata || "-",
-      Indikator_Berlaku: berlaku,
-      Indikator_Ya: ya,
-      Nilai_IKS: iksVal !== null ? Number(iksVal.toFixed(3)) : "-",
-      Kategori_IKS: kategori,
-      Indikator_Belum_Terpenuhi: belumTerpenuhi.length ? belumTerpenuhi.join(", ") : "-"
+      Indikator_Berlaku: applicable,
+      Indikator_Terpenuhi: met,
+      Nilai_IKS: applicable > 0 ? Number(iksVal.toFixed(3)) : "-",
+      Kategori_IKS: kategori
     });
   });
 
-  stats.forEach(s => { s.validN = s.yaCount + s.tidakCount; });
-  const avgIks = totalEvaluated > 0 ? sumIks / totalEvaluated : 0;
+  stats.forEach(s => { s.validN = s.ya + s.tidak; });
+  const avgIks = totalEvaluated > 0 ? (sumIks / totalEvaluated) : 0;
 
-  return { stats, totalEvaluated, avgIks, sehatCount, praSehatCount, tidakSehatCount, rutaDetails };
-}
-
-function renderIksSection(rutas, inds) {
-  let tbIks = document.querySelector("#tblIndikatorIks tbody");
-  let bannerEl = document.getElementById("iksSummaryBanner");
-
-  if (!tbIks) {
-    const tab2 = document.getElementById("tab-indikator");
-    if (tab2) {
-      const cardDiv = document.createElement("div");
-      cardDiv.className = "card mt-20";
-      cardDiv.id = "cardIndikatorIks";
-      cardDiv.innerHTML = `
-        <div class="card-header">
-          <div>
-            <h3>D. Indeks Keluarga Sehat (IKS) — Standar PIS-PK Kemenkes RI (12 Indikator)</h3>
-            <span class="card-hint">Dihitung otomatis per RUTA dari indikator yang berlaku (mengabaikan <strong>N/A</strong>) dengan menggabungkan tabel RUTA &amp; Individu.</span>
-          </div>
-          <button id="btnDownloadIks" class="btn btn-primary btn-sm">&#11015; Unduh Rekap IKS (.xlsx)</button>
-        </div>
-        <div id="iksSummaryBanner" class="kpi-grid" style="margin-bottom: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));"></div>
-        <div class="table-responsive">
-          <table class="data-table" id="tblIndikatorIks">
-            <thead>
-              <tr>
-                <th>No.</th>
-                <th>12 Indikator Keluarga Sehat (PIS-PK)</th>
-                <th class="num">Sasaran Berlaku (N)</th>
-                <th class="num">Bernilai 1 / Ya (n)</th>
-                <th class="num">Bernilai 0 / Tidak</th>
-                <th class="num">N/A (Tdk Berlaku)</th>
-                <th class="num">Capaian (%)</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      `;
-      tab2.appendChild(cardDiv);
-      tbIks = cardDiv.querySelector("tbody");
-      bannerEl = cardDiv.querySelector("#iksSummaryBanner");
-      const dynBtn = cardDiv.querySelector("#btnDownloadIks");
-      if (dynBtn) dynBtn.addEventListener("click", exportIksExcel);
-    }
-  }
-
-  if (!bannerEl || !tbIks) return;
-
-  const iks = computeIksSummary(rutas, inds);
-  const avgStr = iks.avgIks.toFixed(3).replace(".", ",");
-  const avgStatus = iks.avgIks > 0.8 ? "Keluarga Sehat" : iks.avgIks >= 0.5 ? "Pra-Sehat" : "Tidak Sehat";
-  const avgColor = iks.avgIks > 0.8 ? "#059669" : iks.avgIks >= 0.5 ? "#d97706" : "#dc2626";
-
-  bannerEl.innerHTML = `
-    <div class="kpi-card accent-navy" style="padding: 12px 14px;">
-      <span class="kpi-label">Rata-rata IKS Wilayah</span>
-      <div class="kpi-value" style="font-size: 22px; color: ${avgColor};">${avgStr}</div>
-      <span class="kpi-sub">Status: <strong>${avgStatus}</strong> (${fmtNum(iks.totalEvaluated)} RUTA)</span>
-    </div>
-    <div class="kpi-card accent-emerald" style="padding: 12px 14px; background: #ecfdf5;">
-      <span class="kpi-label" style="color: #065f46;">Keluarga Sehat (&gt; 0,80)</span>
-      <div class="kpi-value" style="font-size: 22px; color: #059669;">${fmtNum(iks.sehatCount)} <small style="font-size: 14px;">(${fmtPct(iks.sehatCount, iks.totalEvaluated)})</small></div>
-      <span class="kpi-sub" style="color: #047857;">Prioritas: Pertahankan kondisi</span>
-    </div>
-    <div class="kpi-card accent-amber" style="padding: 12px 14px; background: #fefce8;">
-      <span class="kpi-label" style="color: #854d0e;">Pra-Sehat (0,50 – 0,80)</span>
-      <div class="kpi-value" style="font-size: 22px; color: #ca8a04;">${fmtNum(iks.praSehatCount)} <small style="font-size: 14px;">(${fmtPct(iks.praSehatCount, iks.totalEvaluated)})</small></div>
-      <span class="kpi-sub" style="color: #a16207;">Perlu intervensi terarah</span>
-    </div>
-    <div class="kpi-card accent-red" style="padding: 12px 14px; background: #fef2f2;">
-      <span class="kpi-label" style="color: #991b1b;">Tidak Sehat (&lt; 0,50)</span>
-      <div class="kpi-value" style="font-size: 22px; color: #dc2626;">${fmtNum(iks.tidakSehatCount)} <small style="font-size: 14px;">(${fmtPct(iks.tidakSehatCount, iks.totalEvaluated)})</small></div>
-      <span class="kpi-sub" style="color: #b91c1c;">Prioritas utama kunjungan rumah</span>
-    </div>
-  `;
-
-  tbIks.innerHTML = "";
-  iks.stats.forEach((s, idx) => {
-    tbIks.innerHTML += `
-      <tr>
-        <td>${idx + 1}</td>
-        <td><strong>${s.label}</strong></td>
-        <td class="num">${fmtNum(s.validN)}</td>
-        <td class="num">${fmtNum(s.yaCount)}</td>
-        <td class="num">${fmtNum(s.tidakCount)}</td>
-        <td class="num">${fmtNum(s.naCount)}</td>
-        <td class="num"><strong>${fmtPct(s.yaCount, s.validN)}</strong></td>
-      </tr>
-    `;
-  });
+  return {
+    indicators: stats,
+    totalEvaluated,
+    sehatCount,
+    praSehatCount,
+    tidakSehatCount,
+    avgIks,
+    rutaDetails
+  };
 }
 
 function exportIksExcel() {
@@ -1352,27 +1297,28 @@ function exportIksExcel() {
   const iks = computeIksSummary(rutas, inds);
   const wb = XLSX.utils.book_new();
 
-  const statusRows = [
-    { Kategori_IKS: "Keluarga Sehat (> 0,80)", Jumlah_RUTA: iks.sehatCount, Total_RUTA_Dinilai: iks.totalEvaluated, Persentase: fmtPct(iks.sehatCount, iks.totalEvaluated) },
-    { Kategori_IKS: "Pra-Sehat (0,50 - 0,80)", Jumlah_RUTA: iks.praSehatCount, Total_RUTA_Dinilai: iks.totalEvaluated, Persentase: fmtPct(iks.praSehatCount, iks.totalEvaluated) },
-    { Kategori_IKS: "Tidak Sehat (< 0,50)", Jumlah_RUTA: iks.tidakSehatCount, Total_RUTA_Dinilai: iks.totalEvaluated, Persentase: fmtPct(iks.tidakSehatCount, iks.totalEvaluated) },
-    { Kategori_IKS: "Rata-rata IKS Wilayah", Jumlah_RUTA: Number(iks.avgIks.toFixed(3)), Total_RUTA_Dinilai: iks.totalEvaluated, Persentase: "-" }
+  const summaryRows = [
+    { Kategori_PIS_PK: "Keluarga Sehat (IKS > 0,80)", Jumlah_RUTA: iks.sehatCount, Persentase: fmtPct(iks.sehatCount, iks.totalEvaluated) },
+    { Kategori_PIS_PK: "Keluarga Pra-Sehat (0,50 - 0,80)", Jumlah_RUTA: iks.praSehatCount, Persentase: fmtPct(iks.praSehatCount, iks.totalEvaluated) },
+    { Kategori_PIS_PK: "Keluarga Tidak Sehat (IKS < 0,50)", Jumlah_RUTA: iks.tidakSehatCount, Persentase: fmtPct(iks.tidakSehatCount, iks.totalEvaluated) },
+    { Kategori_PIS_PK: "Rata-rata IKS Wilayah", Jumlah_RUTA: iks.totalEvaluated, Persentase: iks.avgIks.toFixed(3).replace(".", ",") }
   ];
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(statusRows), "1_Status_IKS");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "1_Ringkasan_IKS");
 
-  const indRows = iks.stats.map((s, idx) => ({
-    No: idx + 1,
-    Indikator_PIS_PK: s.label,
-    Sasaran_Berlaku_N: s.validN,
-    Bernilai_1_Ya: s.yaCount,
-    Bernilai_0_Tidak: s.tidakCount,
-    NA_Tidak_Berlaku: s.naCount,
-    Capaian_Pct: fmtPct(s.yaCount, s.validN)
+  const indRows = iks.indicators.map((p, i) => ({
+    No: i + 1,
+    Indikator_PIS_PK: p.label,
+    Variabel_Sumber: p.src,
+    Sasaran_Valid_N: p.validN,
+    Ya_1: p.ya,
+    Tidak_0: p.tidak,
+    NA: p.na,
+    Capaian_Persen: fmtPct(p.ya, p.validN)
   }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(indRows), "2_Rekap_12_Indikator");
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(iks.rutaDetails), "3_Rincian_IKS_per_RUTA");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(indRows), "2_12_Indikator_PISPK");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(iks.rutaDetails), "3_IKS_per_RUTA");
 
-  XLSX.writeFile(wb, `Rekap_IKS_PIS_PK_${scope}.xlsx`);
+  XLSX.writeFile(wb, `Rekap_IKS_PISPK_${scope}.xlsx`);
 }
 
 function renderTab2Indikator(rutas, inds) {
@@ -1544,6 +1490,7 @@ function renderTab2Indikator(rutas, inds) {
   const pusTidakHamil = wusList.filter(i => cleanText(i.ART_StatusKawin).startsWith("2=") && !cleanText(i.C3).startsWith("1="));
   const kbAktif = pusTidakHamil.filter(i => cleanText(i.C4).startsWith("1="));
 
+  // Data Ibu Hamil (Modul C-D, C3 = 1=Ya)
   const bumilList = wusList.filter(i => cleanText(i.C3).startsWith("1="));
   const bumilKia = bumilList.filter(i => cleanText(i.D1).startsWith("1="));
   const bumilTtd = bumilList.filter(i => cleanText(i.D12).startsWith("1="));
@@ -1567,11 +1514,14 @@ function renderTab2Indikator(rutas, inds) {
 
   const sIndicators = [
     { grp: "WUS / PUS (Modul C-D)", name: "Peserta KB Aktif (PUS Tidak Hamil)", n: pusTidakHamil.length, c: kbAktif.length, note: `Total WUS terdata: ${wusList.length} • Ibu Hamil terdeteksi: ${bumilList.length}` },
+
+    // Indikator Ibu Hamil (Modul D)
     { grp: "Ibu Hamil (Modul D)", name: "Kepemilikan Buku KIA", n: bumilList.length, c: bumilKia.length, note: `Tidak punya Buku KIA: ${bumilList.length - bumilKia.length} ibu hamil` },
     { grp: "Ibu Hamil (Modul D)", name: "Rutin Mengonsumsi Tablet Tambah Darah (TTD)", n: bumilList.length, c: bumilTtd.length, note: `Tidak rutin / belum: ${bumilList.length - bumilTtd.length} ibu hamil` },
     { grp: "Ibu Hamil (Modul D)", name: "Rutin Mengikuti Kelas Ibu Hamil (Min. 4x)", n: bumilList.length, c: bumilKelas.length, note: `Faktor risiko 4 Terlalu (D7): ${bumilRisti4T.length} • Riwayat penyakit (D9): ${bumilRiwPenyakit.length}` },
     { grp: "Ibu Hamil (Modul D)", name: "Mengetahui Tanda Bahaya Kehamilan", n: bumilList.length, c: bumilTandaBahaya.length, note: `Belum mengetahui: ${bumilList.length - bumilTandaBahaya.length} ibu hamil` },
     { grp: "Ibu Hamil (Modul D)", name: "Mengetahui Pentingnya ANC Minimal 6x (2x Dokter)", n: bumilList.length, c: bumilAnc6.length, note: `Mengetahui P4K (D13): ${bumilP4k.length} ibu hamil` },
+
     { grp: "Balita 0–5 Thn (Modul E)", name: "Imunisasi Dasar Lengkap (IDL)", n: balitaList.length, c: idlLengkap.length, note: `Belum lengkap: ${balitaList.filter(i => cleanText(i.E3).startsWith("2=")).length} • Belum sama sekali: ${balitaList.filter(i => cleanText(i.E3).startsWith("3=")).length}` },
     { grp: "Balita 0–5 Thn (Modul E)", name: "Riwayat ASI Eksklusif", n: balitaList.length, c: asiEks.length, note: `Memiliki Buku KIA: ${balitaList.filter(i => cleanText(i.E1).startsWith("1=")).length} balita` },
     { grp: "Remaja 10–19 Thn (Modul F)", name: "Remaja Bebas Rokok / Vape", n: remajaList.length, c: remajaBebasRokok.length, note: `Pernah coba: ${remajaList.filter(i => cleanText(i.F12_RokokVape).startsWith("2=")).length} • Aktif merokok/vape: ${remajaList.filter(i => cleanText(i.F12_RokokVape).startsWith("3=")).length}` },
@@ -1592,8 +1542,51 @@ function renderTab2Indikator(rutas, inds) {
     `;
   });
 
-  // Render bagian D: Indeks Keluarga Sehat (IKS) PIS-PK Kemenkes RI
-  renderIksSection(rutas, inds);
+  // Render D. Indeks Keluarga Sehat (IKS) — PIS-PK
+  const iks = computeIksSummary(rutas, inds);
+  const iksBanner = document.getElementById("iksSummaryBanner");
+  if (iksBanner) {
+    const iksLabel = iks.avgIks > 0.8 ? "Sehat" : iks.avgIks >= 0.5 ? "Pra-Sehat" : "Tidak Sehat";
+    iksBanner.innerHTML = `
+      <div class="kpi-card accent-navy" style="padding:12px 14px;">
+        <span class="kpi-label">Rata-rata IKS Wilayah</span>
+        <div class="kpi-value" style="font-size:22px;">${iks.avgIks.toFixed(3).replace(".", ",")}</div>
+        <span class="kpi-sub">Status: <strong>${iksLabel}</strong> (${fmtNum(iks.totalEvaluated)} RUTA)</span>
+      </div>
+      <div class="kpi-card accent-emerald" style="padding:12px 14px; background:#ecfdf5;">
+        <span class="kpi-label" style="color:#065f46;">Keluarga Sehat (&gt;0,80)</span>
+        <div class="kpi-value" style="font-size:22px; color:#059669;">${fmtNum(iks.sehatCount)} <small style="font-size:14px;">(${fmtPct(iks.sehatCount, iks.totalEvaluated)})</small></div>
+        <span class="kpi-sub" style="color:#047857;">Prioritas pemeliharaan</span>
+      </div>
+      <div class="kpi-card accent-amber" style="padding:12px 14px; background:#fef3c7;">
+        <span class="kpi-label" style="color:#92400e;">Pra-Sehat (0,50–0,80)</span>
+        <div class="kpi-value" style="font-size:22px; color:#d97706;">${fmtNum(iks.praSehatCount)} <small style="font-size:14px;">(${fmtPct(iks.praSehatCount, iks.totalEvaluated)})</small></div>
+        <span class="kpi-sub" style="color:#b45309;">Prioritas intervensi</span>
+      </div>
+      <div class="kpi-card accent-red" style="padding:12px 14px; background:#fef2f2;">
+        <span class="kpi-label" style="color:#991b1b;">Tidak Sehat (&lt;0,50)</span>
+        <div class="kpi-value" style="font-size:22px; color:#dc2626;">${fmtNum(iks.tidakSehatCount)} <small style="font-size:14px;">(${fmtPct(iks.tidakSehatCount, iks.totalEvaluated)})</small></div>
+        <span class="kpi-sub" style="color:#b91c1c;">Prioritas utama intervensi</span>
+      </div>
+    `;
+  }
+
+  const tbIks = document.querySelector("#tblIndikatorIks tbody");
+  if (tbIks) {
+    tbIks.innerHTML = iks.indicators.map((item, idx) => `
+      <tr>
+        <td>${idx + 1}</td>
+        <td><strong>${item.label}</strong></td>
+        <td><code>${item.src}</code></td>
+        <td class="num">${fmtNum(item.validN)}</td>
+        <td class="num">${fmtNum(item.ya)}</td>
+        <td class="num">${fmtNum(item.tidak)}</td>
+        <td class="num">${fmtNum(item.na)}</td>
+        <td class="num"><strong>${fmtPct(item.ya, item.validN)}</strong></td>
+      </tr>
+    `).join("");
+  }
+
 }
 
 function renderTab3DusunKader(rutas, inds, audits) {
@@ -1870,18 +1863,6 @@ function exportFullExcel(auditOnly = false) {
       Persentase: phbsSum.totalEvaluated > 0 ? Number(((phbsSum.berPhbsCount / phbsSum.totalEvaluated) * 100).toFixed(1)) : 0
     });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(phbsRows), "4_Rekap_10_Indikator_PHBS");
-
-    const iksSum = computeIksSummary(rutas, inds);
-    const iksRows = iksSum.stats.map((s, idx) => ({
-      No: idx + 1,
-      Indikator_IKS_PIS_PK: s.label,
-      Sasaran_Berlaku_N: s.validN,
-      Bernilai_1_Ya: s.yaCount,
-      Bernilai_0_Tidak: s.tidakCount,
-      NA_Tidak_Berlaku: s.naCount,
-      Capaian_Pct: s.validN > 0 ? Number(((s.yaCount / s.validN) * 100).toFixed(1)) : 0
-    }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(iksRows), "5_Rekap_IKS_PIS_PK");
   }
 
   const auditRows = audits.map((a, i) => ({
@@ -1897,7 +1878,7 @@ function exportFullExcel(auditOnly = false) {
     Petugas_Pendata: a.kader,
     Keterangan_Tindak_Lanjut: a.keterangan
   }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(auditRows), auditOnly ? "Log_Audit_Anomali" : "6_Log_Audit_Anomali");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(auditRows), auditOnly ? "Log_Audit_Anomali" : "5_Log_Audit_Anomali");
 
   const fname = auditOnly
     ? `Log_Audit_Anomali_SADAR_${prefix}.xlsx`
@@ -1984,7 +1965,6 @@ function exportMasterCsv(type) {
 function exportRingkasanPublikJson() {
   const { rutas, inds, audits, kecVal, pkmVal, desaVal } = getFilteredData();
   const phbsSum = computePhbsSummary(rutas);
-  const iksSum = computeIksSummary(rutas, inds);
   const payload = {
     generatedAt: new Date().toISOString(),
     scope: { kecamatan: kecVal, puskesmas: pkmVal, desa: desaVal },
@@ -2011,14 +1991,6 @@ function exportRingkasanPublikJson() {
         tidakCount: p.tidakCount,
         naCount: p.hasNA ? p.naCount : 0
       }))
-    },
-    iks: {
-      totalEvaluated: iksSum.totalEvaluated,
-      avgIks: Number(iksSum.avgIks.toFixed(3)),
-      sehatCount: iksSum.sehatCount,
-      praSehatCount: iksSum.praSehatCount,
-      tidakSehatCount: iksSum.tidakSehatCount,
-      indicators: iksSum.stats
     },
     deskripsiRuta: getAllDeskripsiStats("RUTA").stats,
     deskripsiIndAll: getAllDeskripsiStats("IND_ALL").stats
@@ -2721,8 +2693,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   bindDownload("btnDownloadRekapPkm", () => exportHtmlTableToExcel("#tblRekapPkm", "Rekap_Puskesmas", "Rekap_Capaian_Puskesmas_SADAR"));
   bindDownload("btnDownloadIndRuta", () => exportHtmlTableToExcel("#tblIndikatorRuta", "Indikator_RUTA", "Indikator_Kesehatan_Keluarga_SADAR"));
   bindDownload("btnDownloadPhbs", exportPhbsExcel);
-  bindDownload("btnDownloadSiklus", () => exportHtmlTableToExcel("#tblIndikatorSiklus", "Indikator_Siklus_Hidup", "Indikator_Siklus_Hidup_SADAR"));
   bindDownload("btnDownloadIks", exportIksExcel);
+  bindDownload("btnDownloadSiklus", () => exportHtmlTableToExcel("#tblIndikatorSiklus", "Indikator_Siklus_Hidup", "Indikator_Siklus_Hidup_SADAR"));
   bindDownload("btnDownloadDusun", () => exportHtmlTableToExcel("#tblDusun", "Sebaran_Dusun", "Sebaran_Desa_Dusun_SADAR"));
   bindDownload("btnDownloadKader", () => exportHtmlTableToExcel("#tblKader", "Kontribusi_Kader", "Kontribusi_Petugas_Kader_SADAR"));
 
